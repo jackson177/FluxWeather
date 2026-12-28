@@ -14,9 +14,10 @@ def tap(name):
 # The CI runner shares memory between the Android emulator and the release build.
 if os.environ.get("GITHUB_ACTIONS"):
     sp.run(["./gradlew","--stop"],check=True,timeout=90)
-    boot_log=sp.Popen(["adb","logcat","-v","brief","-s","AndroidRuntime","ActivityManager","ActivityTaskManager","OpenGLRenderer","libc","DEBUG","HWUI","SurfaceFlinger","am_crash","lmkd"],stdout=(out/"boot.txt").open("wb"),stderr=sp.STDOUT)
-    print(adb("shell","wm","size"),flush=True)
-    print("Runner free disk",__import__("shutil").disk_usage("."),flush=True)
+    # Use a phone-sized profile at 2x density to check artwork and native text.
+    adb("shell","wm","size","720x1520")
+    adb("shell","wm","density","320")
+    time.sleep(2)
 print(adb("install","-g","app/build/outputs/apk/debug/app-debug.apk"),flush=True)
 adb("shell","cmd","uimode","night","yes")
 print(adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity","--ez","demo","true"),flush=True)
@@ -102,11 +103,13 @@ try:
     assert any(n.get("text")=="Add a city" for n in dump().iter())
     adb("shell","input","keyevent","KEYCODE_BACK")
     time.sleep(1)
-    for _ in range(6):
+    for _ in range(10):
         labels=[n.get("text") for n in dump().iter()]
         if "Sunrise" in labels and "Sunset" in labels:
             break
-        adb("shell","input","swipe",width//2,int(height*.75),width//2,int(height*.5),650)
+        # Stay in the page gutter so the map and hourly strip cannot consume the drag.
+        x=max(3,int(width*.025))
+        adb("shell","input","swipe",x,int(height*.72),x,int(height*.44),650)
         time.sleep(.8)
     assert "Sunrise" in labels and "Sunset" in labels, labels
     (out/"conditions.png").write_bytes(adb("exec-out","screencap","-p"))
@@ -143,5 +146,4 @@ try:
         time.sleep(6)
         (out/"live-chance.png").write_bytes(adb("exec-out","screencap","-p"))
 finally:
-    if os.environ.get("GITHUB_ACTIONS"): boot_log.terminate()
     (out/"crashes.txt").write_bytes(adb("logcat","-b","crash","-d"))
