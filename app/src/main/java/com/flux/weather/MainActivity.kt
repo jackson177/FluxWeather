@@ -190,7 +190,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                         BoxWithConstraints(Modifier.weight(1f)){
                             val page=listOf("weather","forecast","radar","menu")[pager.currentPage]
                             val room=maxWidth.value/LocalDensity.current.fontScale
-                            val title=if(room<140f)page else "flux $page"
+                            val title=if(room<115f)page else "flux $page"
                             Heavy(title,when{room>=182f->26;room>=155f->22;else->19})
                         }
                         IconButton({m.sheet="places"},Modifier.background(cs.surfaceContainer,CircleShape)){Icon(Icons.Outlined.LocationOn,"Saved places")}

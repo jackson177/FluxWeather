@@ -83,7 +83,12 @@ try:
     time.sleep(9)
     (out/"live-radar.png").write_bytes(adb("exec-out","screencap","-p"))
     print("Live radar",[n.get("text") for n in dump().iter() if n.get("text")])
-    if any(n.get("text")=="Rain chance" for n in dump().iter()):
+    if any(n.get("text")=="✓ Rain chance" for n in dump().iter()):
+        (out/"live-chance.png").write_bytes(adb("exec-out","screencap","-p"))
+        tap("Radar history")
+        time.sleep(4)
+        (out/"history.png").write_bytes(adb("exec-out","screencap","-p"))
+    elif any(n.get("text")=="Rain chance" for n in dump().iter()):
         tap("Rain chance")
         time.sleep(6)
         (out/"live-chance.png").write_bytes(adb("exec-out","screencap","-p"))

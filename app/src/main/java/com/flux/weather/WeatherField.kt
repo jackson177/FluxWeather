@@ -111,9 +111,9 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
     }
 }
 
-@Composable internal fun WeatherField(sites:List<Site>,hour:Int,layer:Int,m:Model,labels:Boolean,opacity:Float){
+@Composable internal fun WeatherField(sites:List<Site>,hour:Int,layer:Int,m:Model,labels:Boolean,opacity:Float,compact:Boolean=false){
     if(sites.size!=GRID*GRID)return
-    val motion=animations.current
+    val motion=animations.current && !compact
     val readings=remember(sites,hour){sites.map{it.hours[hour]}}
     val field=remember(readings,layer){
         FloatArray(readings.size){i->
@@ -180,7 +180,7 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
             }
         }
         // Anchor sparse glyphs at their sampled coordinates, leaving the pin clear.
-        for(i in listOf(6,8,16,18)){
+        for(i in if(compact)listOf(11,13) else listOf(6,8,16,18)){
             val r=readings[i]
             val value=when(layer){1->m.temp(r.temp);2->chance(r.clouds);3->m.wind(r.wind);else->chance(r.chance)}
             Column(Modifier.align(Alignment.Center).absoluteOffset(side*(i%GRID/4f-.5f),side*(i/GRID/4f-.5f)),

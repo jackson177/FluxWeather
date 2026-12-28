@@ -167,6 +167,16 @@ private fun pointForecast(points:List<World>):List<Site>{
         })
     }
 }
+// Reuse the home preview on entering Radar. Keep only the latest viewport in memory.
+private data class FieldCache(val view:Camera,val time:Long,val points:List<Site>)
+@Volatile private var lastField:FieldCache?=null
+private fun gridPoints(view:Camera)=List(GRID*GRID){view.point((it%GRID)/4f-.5f,(it/GRID)/4f-.5f)}
+private fun fetchField(view:Camera,force:Boolean=false):List<Site>{
+    val now=System.currentTimeMillis()
+    lastField?.let{if(!force && it.view==view && now-it.time in 0..300000L)return it.points}
+    return pointForecast(gridPoints(view)).also{lastField=FieldCache(view,now,it)}
+}
+
 private fun samples(points:List<World>,w:Weather)=points.mapIndexed{n,p->
     Site(p,w.upcoming().take(12).mapIndexed{i,h->
         Reading(h.time.atZone(w.zone).toEpochSecond(),h.temp+(n%5-2)*1.8+(n/5-2)*2.2,(i*7+n*4)%100,h.wind+n,270+n*4,(i*7+n*4)%100,0.0,w.humidity,h.code,!h.daylight)
@@ -227,6 +237,8 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     var camera by remember{mutableStateOf(Camera(home,8.0))}
     var pin by remember{mutableStateOf(home)}
     var layer by rememberSaveable{mutableIntStateOf(if(m.sample)1 else 0)}
+    var autoSelect by rememberSaveable{mutableStateOf(!m.sample)}
+    var fallback by rememberSaveable{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
     var expanded by remember{mutableStateOf(false)}
     var playing by remember{mutableStateOf(false)}
@@ -255,6 +267,14 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     fun seek(i:Int){
         if(rain){if(i!=index)rainReady=null;index=i}else hour=i
     }
+    LaunchedEffect(coverage,scanError,rainReady,autoSelect){
+        if(autoSelect && rain && camera.focus==home && (coverage==false || scanError || rainReady==false)){
+            autoSelect=false
+            fallback=true
+            playing=false
+            layer=4
+        }
+    }
     LaunchedEffect(refresh,rain){
         if(!rain || m.sample)return@LaunchedEffect
         while(isActive){
@@ -276,9 +296,9 @@ private fun scaleText(c:Camera,miles:Boolean):String{
         val view=camera
         loading=true
         delay(430)
-        val coords=List(GRID*GRID){view.point((it%GRID)/4f-.5f,(it/GRID)/4f-.5f)}
+        val coords=gridPoints(view)
         try{
-            points=if(m.sample)samples(coords,requireNotNull(m.data)) else withContext(Dispatchers.IO){pointForecast(coords)}
+            points=if(m.sample)samples(coords,requireNotNull(m.data)) else withContext(Dispatchers.IO){fetchField(view,refresh>0)}
             sampledAt=view
         }catch(e:CancellationException){throw e}
         catch(_:Exception){forecastError=true;playing=false;points=emptyList()}
@@ -336,11 +356,11 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             IconButton({camera=Camera(home,8.0);pin=home;playing=false;hour=0}){Icon(Icons.Default.MyLocation,"Recenter")}
             IconButton({expanded=!expanded}){Icon(if(expanded)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(expanded)"Close large map" else "Expand map")}
         }
-        Seg(layers,if(layer==4)0 else layer){playing=false;layer=it}
+        Seg(layers,if(layer==4)0 else layer){autoSelect=false;fallback=false;playing=false;layer=it}
         if(layer==0 || layer==4){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                TextButton({playing=false;layer=0}){Text(if(rain)"✓ Radar history" else "Radar history")}
-                TextButton({playing=false;layer=4}){Text(if(!rain)"✓ Rain chance" else "Rain chance")}
+                TextButton({autoSelect=false;fallback=false;playing=false;layer=0}){Text(if(rain)"✓ Radar history" else "Radar history")}
+                TextButton({autoSelect=false;fallback=false;playing=false;layer=4}){Text(if(!rain)"✓ Rain chance" else "Rain chance")}
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -390,7 +410,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 Heavy(note,13,Modifier.align(Alignment.TopCenter).padding(top=8.dp).background(cs.primary,capsule).padding(horizontal=10.dp,vertical=6.dp),cs.onPrimary)
             }
             val stamp=instant?.let{timeLabel(it,zone)}?:"—"
-            val badge=if(rain)"Radar" else "Forecast"
+            val badge=if(rain)"Radar" else if(layer==4)"Rain forecast" else "Forecast"
             if(pin==home)Heavy("$badge  $stamp",14,Modifier.padding(10.dp).background(cs.surface.copy(.94f),capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onSurface)
             if(rain)Column(Modifier.align(Alignment.CenterEnd).padding(end=6.dp).background(cs.surface.copy(.94f),capsule)){
                 IconButton({camera=camera.magnify(2f,0f,0f);playing=false},enabled=camera.zoom<12){Icon(Icons.Default.Add,"Zoom in")}
@@ -434,7 +454,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 Sub("Heavy")
             }
             Sub("RainViewer · Past radar · ${zone.id}")
-            if(coverage==false || scanError)TextButton({playing=false;layer=4}){Text("Show rain chance instead")}
+            if(coverage==false || scanError)TextButton({autoSelect=false;fallback=false;playing=false;layer=4}){Text("Show rain chance instead")}
             Sub("Shaded areas lack coverage. Zooming closer enlarges the radar pixels.")
             Row(verticalAlignment=Alignment.CenterVertically){
                 Heavy("Opacity ${(opacity*100).roundToInt()}%",14)
@@ -459,6 +479,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 3->"Arrows show where the wind is blowing."
                 else->"Shading shows precipitation probability."
             })
+            if(layer==4 && fallback && camera.focus==home)Sub("Radar unavailable here · Showing forecast probability.")
             Sub("Illustrated forecast from 25 model points · Tap for local values.")
         }
         Sub("Tap to inspect a point · Pinch to zoom")
@@ -478,7 +499,8 @@ private fun scaleText(c:Camera,miles:Boolean):String{
 }
 
 @Composable fun RadarPreview(m:Model,w:Weather){
-    val camera=remember(m.place.key){Camera(World.at(m.place),7.0)}
+    val camera=remember(m.place.key){Camera(World.at(m.place),8.0)}
+    var forecast by remember{mutableStateOf<List<Site>>(emptyList())}
     var frame by remember{mutableStateOf<Scan?>(null)}
     var error by remember{mutableStateOf(false)}
     var ready by remember{mutableStateOf<Boolean?>(null)}
@@ -495,7 +517,16 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             delay(600000)
         }
     }
-    Section("Rain radar"){
+    val fallback=coverage==false || error || ready==false
+    LaunchedEffect(fallback,w.stamp,frame?.time){
+        if(fallback && !m.sample){
+            try{forecast=withContext(Dispatchers.IO){fetchField(camera)}}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){forecast=emptyList()}
+        }
+    }
+    val showing=fallback && forecast.isNotEmpty()
+    Section(if(showing)"Rain forecast" else "Rain radar"){
         FilledTonalButton({m.request=2}){
             RadarGlyph(Modifier.size(20.dp),cs.onSecondaryContainer,false)
             Text("  Explore")
@@ -507,20 +538,22 @@ private fun scaleText(c:Camera,miles:Boolean):String{
         Box(Modifier.requiredSize(side)){
             Tiles(camera,"",1f,0){ok,_->base=ok}
             frame?.let{
-                Tiles(camera,"coverage",.38f,0){_,covered->coverage=covered}
-                Tiles(camera,it.path,.86f,0){ok,_->ready=ok}
+                Tiles(camera,"coverage",if(showing)0f else .38f,0){_,covered->coverage=covered}
+                Tiles(camera,it.path,if(showing)0f else .86f,0){ok,_->ready=ok}
             }
+            if(showing)WeatherField(forecast,0,4,m,true,.92f,compact=true)
         }
         Box(Modifier.size(17.dp).background(cs.primary,CircleShape).border(3.dp,Color.White,CircleShape))
         val status=when{
             m.sample->"Sample · ${m.place.name}"
+            showing->"Forecast · "+timeLabel(forecast.first().hours.first().time,w.zone)
             error || ready==false || base==false->"Map unavailable"
             coverage==false->"Outside radar coverage"
             ready==true->frame?.let{"Radar · "+timeLabel(it.time,w.zone)}?:"Loading"
             else->"Loading radar…"
         }
         Heavy(status,13,Modifier.align(Alignment.TopStart).padding(12.dp).background(cs.surface,capsule).padding(horizontal=12.dp,vertical=6.dp),cs.onSurface)
-        Heavy("© OpenStreetMap contributors · RainViewer",11,Modifier.align(Alignment.BottomEnd).background(cs.surface.copy(.92f),tile).padding(horizontal=9.dp,vertical=4.dp),cs.onSurface)
+        Heavy(if(showing)"© OpenStreetMap contributors · Open-Meteo" else "© OpenStreetMap contributors · RainViewer",11,Modifier.align(Alignment.BottomEnd).background(cs.surface.copy(.92f),tile).padding(horizontal=9.dp,vertical=4.dp),cs.onSurface)
     }
-    Sub("Shading marks missing coverage. Blank areas may have no data.")
+    Sub(if(showing)"Radar unavailable here · Showing forecast probability." else "Shading marks missing coverage. Blank areas may have no data.")
 }
