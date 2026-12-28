@@ -1,0 +1,77 @@
+package com.flux.weather
+
+import android.app.*
+import android.appwidget.*
+import android.content.*
+import android.widget.RemoteViews
+import androidx.work.*
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.*
+
+fun launchApp(c:Context):PendingIntent = PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+class WeatherWidget:AppWidgetProvider(){
+    override fun onUpdate(context:Context, manager:AppWidgetManager, ids:IntArray){
+        updateAll(context)
+        schedule(context)
+        val db=Store(context)
+        if(System.currentTimeMillis()-(db.cached(db.current())?.stamp?:0)>1800000)
+            WorkManager.getInstance(context).enqueueUniqueWork("widget-refresh",ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<WeatherWorker>().setConstraints(network()).build())
+    }
+    override fun onDisabled(context:Context){schedule(context)}
+    companion object {
+        fun ids(c:Context)=AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c,WeatherWidget::class.java))
+        fun updateAll(c:Context){
+            val ids=ids(c)
+            if(ids.isEmpty())return
+            val db=Store(c)
+            val p=db.current()
+            val w=db.cached(p)
+            val views=RemoteViews(c.packageName,R.layout.widget)
+            views.setTextViewText(R.id.city,p.name)
+            views.setTextViewText(R.id.degrees,w?.let{degree(it.temp,db.prefs.getBoolean("f",false))}?:"—")
+            views.setTextViewText(R.id.condition,w?.let{label(it.code)+" · "+it.local.format(DateTimeFormatter.ofPattern("MMM d HH:mm"))}?:"Open to refresh")
+            views.setOnClickPendingIntent(R.id.widget,launchApp(c))
+            AppWidgetManager.getInstance(c).updateAppWidget(ids,views)
+        }
+    }
+}
+private fun network()=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+fun schedule(c:Context){
+    val p=Store(c).prefs
+    val wm=WorkManager.getInstance(c)
+    if(p.getBoolean("rain",false)||p.getBoolean("dust",false)||WeatherWidget.ids(c).isNotEmpty()){
+        val request=PeriodicWorkRequestBuilder<WeatherWorker>(1,TimeUnit.HOURS).setConstraints(network()).build()
+        wm.enqueueUniquePeriodicWork("weather",ExistingPeriodicWorkPolicy.KEEP,request)
+    }else wm.cancelUniqueWork("weather")
+}
+class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
+    override suspend fun doWork():Result=withContext(Dispatchers.IO){
+        val c=applicationContext
+        val db=Store(c)
+        val p=db.current()
+        val w=try {db.refresh(p)}catch(e:Exception){return@withContext if(runAttemptCount<2)Result.retry() else Result.failure()}
+        WeatherWidget.updateAll(c)
+        if(p.key!=db.current().key)return@withContext Result.success()
+        val prefs=db.prefs
+        val manager=c.getSystemService(NotificationManager::class.java)
+        if(!manager.areNotificationsEnabled())return@withContext Result.success()
+        manager.createNotificationChannel(NotificationChannel("weather","Weather updates",NotificationManager.IMPORTANCE_DEFAULT))
+        fun alert(id:Int,title:String,body:String){
+            val key="sent-$id-${p.key}"
+            val now=System.currentTimeMillis()
+            if(now-prefs.getLong(key,0)<6*3600000)return
+            val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
+                .setContentTitle("${p.name} · $title").setContentText(body).setContentIntent(launchApp(c)).setAutoCancel(true).build()
+            try {manager.notify(id,notification);prefs.edit().putLong(key,now).apply()}catch(_:SecurityException){}
+        }
+        val chance=w.upcoming().take(3).maxOfOrNull {it.rain}?:0
+        if(prefs.getBoolean("rain",false)&&chance>=60)alert(1,"Precipitation likely","Up to $chance% chance in the next three hours.")
+        val dust=w.air?.dust
+        if(prefs.getBoolean("dust",false)&&dust!=null&&dust>=100)alert(2,"Dust forecast","Estimated dust concentration $dust µg/m³.")
+        Result.success()
+    }
+}

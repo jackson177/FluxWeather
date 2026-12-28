@@ -1,0 +1,110 @@
+package com.flux.weather
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.*
+
+data class Place(val name: String, val lat: Double, val lon: Double, val region: String = "") {
+    val key get() = "$lat,$lon"
+    fun json() = JSONObject().put("name",name).put("latitude",lat).put("longitude",lon).put("region",region)
+    companion object {
+        fun read(o: JSONObject) = Place(o.getString("name"), o.getDouble("latitude"), o.getDouble("longitude"),
+            o.optString("region",listOf(o.optString("admin1"),o.optString("country")).filter { it.isNotBlank() }.distinct().joinToString(", ")))
+    }
+}
+val baghdad = Place("Baghdad",33.3152,44.3661,"Iraq")
+data class Hour(val time: LocalDateTime, val temp: Double, val rain: Int, val wind: Double, val code: Int, val daylight: Boolean)
+data class Day(val date: LocalDate, val high: Double, val low: Double, val code: Int, val rain: Int,
+               val sunrise: String, val sunset: String, val uv: Double, val gust: Double)
+data class Air(val aqi: Int?, val dust: Int?, val pm: Int?)
+data class Weather(val stamp: Long, val zone: ZoneId, val temp: Double, val feels: Double, val code: Int,
+    val night: Boolean, val wind: Double, val bearing: Int, val humidity: Int, val pressure: Int, val visibility: Double,
+    val hours: List<Hour>, val days: List<Day>, val air: Air?) {
+    val local get() = Instant.ofEpochMilli(stamp).atZone(zone)
+    fun upcoming() = hours.dropWhile { it.time < local.toLocalDateTime().withMinute(0).withSecond(0).withNano(0) }
+}
+fun degree(t:Double, fahrenheit:Boolean) = "${(if(fahrenheit) t*1.8+32 else t).roundToInt()}°"
+fun speed(w:Double,miles:Boolean) = if(miles) "${(w*.621371).roundToInt()} mph" else "${w.roundToInt()} km/h"
+fun direction(d:Int) = listOf("N","NE","E","SE","S","SW","W","NW")[((d+22.5)/45).toInt()%8]
+fun label(c:Int) = when(c){
+    0 -> "Clear sky"; 1 -> "Mostly clear"; 2 -> "Partly cloudy"; 3 -> "Overcast"
+    45,48 -> "Fog"; in 51..55 -> "Drizzle"; 56,57,66,67 -> "Freezing rain"
+    61 -> "Light rain"; 63 -> "Rain"; 65 -> "Heavy rain"; in 71..77,85,86 -> "Snow"
+    in 80..82 -> "Showers"; 95 -> "Thunderstorm"; 96,99 -> "Storm with hail"
+    else -> "Unavailable"
+}
+fun clock(value:String) = runCatching { LocalDateTime.parse(value).format(DateTimeFormatter.ofPattern("h:mm a",Locale.US)) }.getOrDefault("—")
+fun JSONObject.num(name:String) = optDouble(name).takeIf { it.isFinite() }?.roundToInt()
+fun parseWeather(raw:JSONObject):Weather {
+    val f=raw.getJSONObject("forecast")
+    val c=f.getJSONObject("current")
+    val h=f.getJSONObject("hourly")
+    val d=f.getJSONObject("daily")
+    fun JSONObject.a(k:String)=getJSONArray(k)
+    val hours=List(h.a("time").length()){ i ->
+        Hour(LocalDateTime.parse(h.a("time").getString(i)),h.a("temperature_2m").getDouble(i),
+            h.a("precipitation_probability").optInt(i,-1),h.a("wind_speed_10m").getDouble(i),
+            h.a("weather_code").optInt(i,-1),h.a("is_day").optInt(i)==1)
+    }
+    val days=List(d.a("time").length()){i->
+        Day(LocalDate.parse(d.a("time").getString(i)),d.a("temperature_2m_max").getDouble(i),
+            d.a("temperature_2m_min").getDouble(i),d.a("weather_code").optInt(i,-1),
+            d.a("precipitation_probability_max").optInt(i,-1),d.a("sunrise").optString(i),
+            d.a("sunset").optString(i),d.a("uv_index_max").optDouble(i),d.a("wind_gusts_10m_max").optDouble(i))
+    }
+    require(hours.isNotEmpty() && days.isNotEmpty())
+    val air=raw.optJSONObject("air")?.let{Air(it.num("us_aqi"),it.num("dust"),it.num("pm2_5"))}
+    return Weather(raw.getLong("stamp"),ZoneId.of(f.getString("timezone")),c.getDouble("temperature_2m"),
+        c.getDouble("apparent_temperature"),c.getInt("weather_code"),c.getInt("is_day")==0,
+        c.getDouble("wind_speed_10m"),c.getInt("wind_direction_10m"),c.getInt("relative_humidity_2m"),
+        c.getDouble("surface_pressure").roundToInt(),c.optDouble("visibility")/1000,hours,days,air)
+}
+
+fun download(url:String):ByteArray {
+    val connection=URL(url).openConnection() as HttpURLConnection
+    return try {
+        connection.connectTimeout=8500
+        connection.readTimeout=12000
+        connection.setRequestProperty("User-Agent","FluxWeather/1.0 (https://github.com/jackson177/FluxWeather)")
+        require(connection.responseCode in 200..299)
+        connection.inputStream.use { it.readBytes() }
+    } finally { connection.disconnect() }
+}
+fun getJson(url:String)=JSONObject(download(url).toString(Charsets.UTF_8))
+fun searchCities(q:String):List<Place>{
+    val data=getJson("https://geocoding-api.open-meteo.com/v1/search?count=12&name="+URLEncoder.encode(q,"UTF-8"))
+    val a=data.optJSONArray("results")?:return emptyList()
+    return List(a.length()){Place.read(a.getJSONObject(it))}.distinctBy { it.key }
+}
+fun fetchWeather(p:Place):JSONObject {
+    val loc="latitude=${p.lat}&longitude=${p.lon}&timezone=auto"
+    val forecast=getJson("https://api.open-meteo.com/v1/forecast?$loc&forecast_days=10"+
+        "&current=temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,surface_pressure,visibility"+
+        "&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code,is_day"+
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max,wind_gusts_10m_max")
+    val air=runCatching {getJson("https://air-quality-api.open-meteo.com/v1/air-quality?$loc&current=us_aqi,dust,pm2_5").getJSONObject("current")}.getOrNull()
+    return JSONObject().put("stamp",System.currentTimeMillis()).put("forecast",forecast).put("air",air)
+}
+
+class Store(val context:Context) {
+    val prefs=context.getSharedPreferences("weather",Context.MODE_PRIVATE)
+    fun places():List<Place> = runCatching {
+        val a=JSONArray(prefs.getString("places","[]")!!)
+        List(a.length()){Place.read(a.getJSONObject(it))}
+    }.getOrNull().orEmpty().ifEmpty { listOf(baghdad) }
+    fun current()=places().firstOrNull { it.key==prefs.getString("current","") }?:places().first()
+    fun cached(p:Place)=runCatching {parseWeather(JSONObject(prefs.getString(p.key,null)!!))}.getOrNull()
+    fun refresh(p:Place):Weather {
+        val raw=fetchWeather(p)
+        val w=parseWeather(raw)
+        if(places().any { it.key==p.key }) prefs.edit().putString(p.key,raw.toString()).apply()
+        return w
+    }
+}

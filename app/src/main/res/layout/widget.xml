@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:background="@drawable/widget_bg" android:padding="14dp">
+    <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+        <TextView android:id="@+id/city" android:text="Flux Weather" android:textColor="#252541" android:textSize="17sp" android:textStyle="bold" android:maxLines="1" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <TextView android:id="@+id/condition" android:text="Open to refresh" android:textColor="#39395B" android:textSize="13sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    </LinearLayout>
+    <TextView android:id="@+id/degrees" android:textColor="#252541" android:textSize="34sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+</LinearLayout>

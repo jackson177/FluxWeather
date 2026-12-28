@@ -1,0 +1,148 @@
+package com.flux.weather
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.*
+import kotlinx.coroutines.*
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+import org.json.JSONArray
+
+private class Grid(p:Place,val z:Int){
+    val n=1 shl z
+    val x=(p.lon+180)/360*n
+    val y=(1-asinh(tan(Math.toRadians(p.lat.coerceIn(-85.0,85.0))))/PI)/2*n
+    fun lat(d:Double)=Math.toDegrees(atan(sinh(PI*(1-2*(y+d)/n))))
+    fun lon(d:Double)=((x+d)*360/n+360)%360-180
+    fun map(cache:File,path:String=""):ImageBitmap{
+        val bitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(bitmap)
+        for(i in x.roundToInt()-1..x.roundToInt())for(j in y.roundToInt()-1..y.roundToInt()){
+            if(j !in 0 until n)continue
+            val key="$z/${(i+n)%n}/$j"
+            val file=File(cache,"osm-"+key.replace('/','-')+".png")
+            val tile=if(path.isEmpty()){
+                if(!file.exists()||System.currentTimeMillis()-file.lastModified()>7*86400000L){
+                    val bytes=download("https://tile.openstreetmap.org/$key.png")
+                    file.writeBytes(bytes)
+                }
+                BitmapFactory.decodeFile(file.path)
+            }else{
+                require(path.matches(Regex("/v2/radar/[0-9a-zA-Z_-]+")))
+                val bytes=download("https://tilecache.rainviewer.com$path/256/$key/2/1_1.png")
+                BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+            }
+            canvas.drawBitmap(requireNotNull(tile),((i-x+.5)*256).roundToInt().toFloat(),((j-y+.5)*256).roundToInt().toFloat(),null)
+        }
+        return bitmap.asImageBitmap()
+    }
+}
+private data class Frame(val time:Long,val path:String="",val temps:List<Double> = emptyList(),val clouds:List<Int> = emptyList())
+private fun frames(g:Grid,rain:Boolean):List<Frame>{
+    if(rain){
+        val a=getJson("https://api.rainviewer.com/public/weather-maps.json").getJSONObject("radar").getJSONArray("past")
+        return List(a.length()){a.getJSONObject(it).let{Frame(it.getLong("time"),it.getString("path"))}}
+    }
+    val lat=(0..8).joinToString(","){g.lat((it/3-1)*.32).toString()}
+    val lon=(0..8).joinToString(","){g.lon((it%3-1)*.32).toString()}
+    val a=JSONArray(download("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&hourly=temperature_2m,cloud_cover&forecast_hours=12&timeformat=unixtime").toString(Charsets.UTF_8))
+    val points=List(9){a.getJSONObject(it).getJSONObject("hourly")}
+    return List(12){i->Frame(points[0].getJSONArray("time").getLong(i),temps=points.map{it.getJSONArray("temperature_2m").getDouble(i)},clouds=points.map{it.getJSONArray("cloud_cover").getInt(i)})}
+}
+@Composable fun Radar(m:Model){
+    var layer by rememberSaveable{mutableIntStateOf(0)}
+    var z by rememberSaveable{mutableIntStateOf(7)}
+    var refresh by remember{mutableIntStateOf(0)}
+    val cache=LocalContext.current.cacheDir
+    Section(m.place.name){
+        IconButton({if(z>5)z--},enabled=z>5){Icon(Icons.Default.Remove,"Zoom out")}
+        IconButton({if(z<7)z++},enabled=z<7){Icon(Icons.Default.Add,"Zoom in")}
+        IconButton({refresh++}){Icon(Icons.Default.Refresh,"Refresh map")}
+    }
+    Seg(listOf("Rain","Temperature","Clouds"),layer){layer=it}
+    if(m.sample){Sub("Live maps are disabled in preview mode.");return}
+    val grid=remember(z,refresh){Grid(m.place,z)}
+    val map by produceState<Result<ImageBitmap>?>(null,grid){
+        value=null;value=withContext(Dispatchers.IO){runCatching{grid.map(cache)}}
+    }
+    key(grid,layer==0){
+        var data by remember{mutableStateOf<List<Frame>?>(null)}
+        var pos by remember{mutableIntStateOf(0)}
+        var play by remember{mutableStateOf(false)}
+        LaunchedEffect(Unit){
+            val list=withContext(Dispatchers.IO){runCatching{frames(grid,layer==0)}.getOrDefault(emptyList())}
+            pos=if(layer==0)list.lastIndex.coerceAtLeast(0) else 0
+            data=list
+        }
+        val frame=data?.getOrNull(pos)
+        val images=remember{mutableMapOf<String,ImageBitmap>()}
+        var overlay by remember(frame){mutableStateOf<Result<ImageBitmap>?>(null)}
+        LaunchedEffect(frame,play){
+            if(frame!=null){
+                if(layer==0&&overlay==null){
+                    delay(220)
+                    overlay=withContext(Dispatchers.IO){runCatching{images.getOrPut(frame.path){grid.map(cache,frame.path)}}}
+                }
+                if(play){
+                    delay(1300)
+                    pos=(pos+1)%data!!.size
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(tile).background(cs.surfaceContainer),contentAlignment=Alignment.Center){
+            map?.getOrNull()?.let{Image(it,"Map of ${m.place.name}",Modifier.fillMaxSize())}
+            overlay?.getOrNull()?.let{Image(it,"Precipitation",Modifier.fillMaxSize())}
+            if(layer!=0&&frame!=null){
+                Column(Modifier.fillMaxSize().padding(5.dp),verticalArrangement=Arrangement.SpaceAround){
+                    repeat(3){r->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround){
+                        repeat(3){c->
+                            val i=r*3+c
+                            Heavy(if(layer==1)m.temp(frame.temps[i]) else chance(frame.clouds[i]),15,
+                                Modifier.background(if(i==4)ink else Color(0xff424461),capsule).padding(9.dp),Color.White)
+                        }
+                    }}
+                }
+            }else Box(Modifier.size(15.dp).background(ink,CircleShape).border(3.dp,Color.White,CircleShape))
+            if(map==null||data==null||(layer==0&&frame!=null&&overlay==null))CircularProgressIndicator()
+        }
+        if(map?.isFailure==true||data?.isEmpty()==true||overlay?.isFailure==true)
+            Text("Map or layer unavailable. Check the connection and refresh.",color=cs.error)
+        frame?.let{
+            val time=Instant.ofEpochSecond(it.time).atZone(m.data?.zone?:ZoneOffset.UTC)
+            Row(verticalAlignment=Alignment.CenterVertically){
+                IconButton({play=!play}){Icon(if(play)Icons.Default.Pause else Icons.Default.PlayArrow,"Play or pause")}
+                Heavy(time.format(DateTimeFormatter.ofPattern("EEE HH:mm z")),16)
+                Slider(pos.toFloat(),{play=false;pos=it.roundToInt()},Modifier.weight(1f),valueRange=0f..data!!.lastIndex.coerceAtLeast(1).toFloat(),enabled=data!!.size>1)
+            }
+        }
+        Sub(if(layer==0)"Recent radar · Blank areas may mean no coverage or no precipitation." else "12-hour forecast · Nine model samples centered on the selected city.")
+        Source("© OpenStreetMap contributors","https://www.openstreetmap.org/copyright")
+        if(layer==0)Source("Radar by RainViewer","https://www.rainviewer.com/") else Source("Forecast by Open-Meteo","https://open-meteo.com/")
+    }
+}

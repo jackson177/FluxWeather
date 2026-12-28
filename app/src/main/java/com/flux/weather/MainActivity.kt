@@ -1,0 +1,196 @@
+package com.flux.weather
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.*
+import kotlinx.coroutines.*
+
+import android.os.Build
+import android.os.Bundle
+import android.app.Activity
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+
+class MainActivity:ComponentActivity(){
+    private val m by viewModels<Model>()
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        enableEdgeToEdge()
+        m.sample=BuildConfig.DEBUG && intent.getBooleanExtra("demo",false)
+        setContent { Flux(m) }
+    }
+    override fun onResume(){ super.onResume(); m.refresh() }
+}
+
+val cs @Composable get()=MaterialTheme.colorScheme
+val brand=Color(0xFFC6C6FF)
+val ink=Color(0xFF232346)
+val tile=RoundedCornerShape(25.dp)
+val capsule=RoundedCornerShape(50)
+val animations=compositionLocalOf { true }
+val muted @Composable get()=cs.onSurfaceVariant
+val lilac=darkColorScheme(primary=brand,onPrimary=ink,background=Color(0xff17181e),surface=Color(0xff17181e),
+    surfaceContainer=Color(0xff292b33),surfaceContainerHigh=Color(0xff373945),surfaceContainerLow=Color(0xff22242c),
+    onSurface=Color(0xfff3f2fa),onSurfaceVariant=Color(0xffc6c7d5))
+val paper=lightColorScheme(primary=Color(0xff52519b),surface=Color(0xfff7f6ff),background=Color(0xfff7f6ff),
+    surfaceContainer=Color(0xffe8e8f4),surfaceContainerHigh=Color(0xffdcdced))
+val tabs=listOf("Today","Forecast","Radar","Menu")
+val filled=listOf(Icons.Filled.WbSunny,Icons.Filled.CalendarMonth,Icons.Filled.Radar,Icons.Filled.Article)
+val outlines=listOf(Icons.Outlined.WbSunny,Icons.Outlined.CalendarMonth,Icons.Outlined.Radar,Icons.Outlined.Menu)
+fun Modifier.springTap(action:()->Unit)=composed {
+    val interaction=remember{MutableInteractionSource()}
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if(pressed&&animations.current).95f else 1f,spring(.55f,620f),label="Press")
+    scale(scale).clickable(interaction,null,role=Role.Button,onClick=action)
+}
+@Composable fun Heavy(str:String,size:Int=16,modifier:Modifier=Modifier,color:Color=Color.Unspecified,lines:Int=1){
+    Text(str,modifier,color,fontSize=size.sp,lineHeight=(size*1.2).sp,fontWeight=FontWeight.Black,
+        letterSpacing=(-size*.035).sp,maxLines=lines,overflow=TextOverflow.Ellipsis)
+}
+@Composable fun Sub(str:String,modifier:Modifier=Modifier)=Text(str,modifier,color=muted,fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium)
+@Composable fun Section(str:String,end:@Composable ()->Unit={}){
+    Row(Modifier.fillMaxWidth().padding(start=3.dp,top=17.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
+        Heavy(str,21,Modifier.weight(1f));end()
+    }
+}
+fun ends(i:Int,n:Int):RoundedCornerShape {
+    val a=if(i==0)26.dp else 7.dp
+    val b=if(i==n-1)26.dp else 7.dp
+    return RoundedCornerShape(a,b,b,a)
+}
+@Composable fun Seg(items:List<String>,index:Int,mod:Modifier=Modifier,onChange:(Int)->Unit){
+    Row(mod.clip(capsule).background(cs.surfaceContainer).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+        items.forEachIndexed{i,s->
+            val active=index==i
+            val bg by animateColorAsState(if(active)cs.primary else cs.surfaceContainerHigh,tween(if(animations.current)180 else 0),label="Segment")
+            Box(Modifier.weight(1f).heightIn(min=43.dp).clip(ends(i,items.size)).background(bg)
+                .selectable(active,role=Role.Tab){onChange(i)}.padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
+                Heavy(s,14,color=if(active)cs.onPrimary else cs.onSurface)
+            }
+        }
+    }
+}
+@Composable fun AppIcon(size:Int){
+    Image(painterResource(R.drawable.weather_fg),null,Modifier.size(size.dp).clip(CircleShape).background(Color.White).scale(1.8f))
+}
+@Composable fun Dock(m:Model){
+    Surface(color=cs.surfaceContainerLow){
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=8.dp)){
+            tabs.forEachIndexed{i,name->
+                val active=m.tab==i
+                val progress by animateFloatAsState(if(active)1f else 0f,
+                    if(animations.current)spring(.58f,530f) else snap(),label="Navigation")
+                Column(Modifier.weight(1f).clip(tile).selectable(active,role=Role.Tab){m.tab=i},horizontalAlignment=Alignment.CenterHorizontally){
+                    Box(Modifier.size(60.dp,33.dp),contentAlignment=Alignment.Center){
+                        Box(Modifier.fillMaxSize().graphicsLayer { scaleX=.3f+.7f*progress;alpha=progress.coerceIn(0f,1f) }.background(cs.primary,capsule))
+                        Icon(if(progress>.62f) filled[i] else outlines[i],null,tint=if(progress>.62f)cs.onPrimary else muted)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Heavy(name,13,color=if(active)cs.onSurface else muted)
+                }
+            }
+        }
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun Flux(m:Model){
+    val context=LocalContext.current
+    val dark=if(m.theme==0)isSystemInDarkTheme() else m.theme!=1
+    val base=if(m.dynamic&&Build.VERSION.SDK_INT>=31){
+        if(dark)dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    }else if(dark)lilac else paper
+    val colors=if(m.theme==3)base.copy(background=Color.Black,surface=Color.Black,surfaceContainerLow=Color(0xff101014)) else base
+    val view=LocalView.current
+    SideEffect {
+        WindowCompat.getInsetsController((context as Activity).window,view).apply{
+            isAppearanceLightStatusBars=!dark
+            isAppearanceLightNavigationBars=!dark
+        }
+    }
+    val snackbar=remember{SnackbarHostState()}
+    LaunchedEffect(m.message){if(m.message.isNotBlank()){snackbar.showSnackbar(m.message);m.message=""}}
+    val enabled=m.motion && Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f
+    CompositionLocalProvider(animations provides enabled){
+        MaterialTheme(colorScheme=colors){
+            BackHandler(m.tab!=0 && m.sheet.isEmpty()){m.tab=0}
+            val scrolls=List(4){rememberScrollState()}
+            Scaffold(snackbarHost={SnackbarHost(snackbar)},bottomBar={Dock(m)}){padding->
+                Column(Modifier.fillMaxSize().padding(padding).widthIn(max=740.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                    Row(Modifier.widthIn(max=740.dp).fillMaxWidth().padding(horizontal=16.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
+                        AppIcon(36)
+                        Spacer(Modifier.width(10.dp))
+                        Heavy("flux "+listOf("weather","forecast","radar","menu")[m.tab],26,Modifier.weight(1f))
+                        IconButton({m.sheet="places"},Modifier.background(cs.surfaceContainer,CircleShape)){Icon(Icons.Outlined.LocationOn,"Saved places")}
+                        Spacer(Modifier.width(9.dp))
+                        Box(Modifier.size(43.dp).border(2.dp,cs.primary,CircleShape).padding(4.dp).clip(CircleShape)
+                            .background(cs.primaryContainer).springTap{m.tab=3},contentAlignment=Alignment.Center){
+                            Icon(Icons.Filled.Person,"Preferences",tint=cs.onPrimaryContainer)
+                        }
+                    }
+                    if(m.sample)Sub("Preview · sample weather")
+                    if(m.busy)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                    AnimatedContent(m.tab,transitionSpec={fadeIn(tween(if(enabled)180 else 0)) togetherWith fadeOut(tween(if(enabled)110 else 0))},label="Tabs"){tab->
+                        Column(Modifier.widthIn(max=740.dp).fillMaxSize().verticalScroll(scrolls[tab]).padding(horizontal=15.dp)){
+                            val w=m.data
+                            if(tab<2 && m.error){
+                                Text(if(w==null)"Couldn’t load ${m.place.name}. Check your connection or choose a city." else "Offline · showing saved weather",color=cs.error)
+                                TextButton({m.refresh(true)}){Text("Try again")}
+                            }
+                            when(tab){
+                                0,1 -> if(w!=null) key(m.place.key) {
+                                    if(tab==0) Today(m,w) else Forecast(m,w)
+                                    TextButton(onClick={m.refresh(true)},modifier=Modifier.align(Alignment.CenterHorizontally)){
+                                        Icon(Icons.Default.Refresh,null);Text("  Updated "+w.local.format(DateTimeFormatter.ofPattern("MMM d, HH:mm z")))
+                                    }
+                                    if(w.days.first().date!=LocalDate.now(w.zone))Sub("Saved forecast for ${w.days.first().date}")
+                                } else if(m.busy) Box(Modifier.fillMaxWidth().height(230.dp).background(cs.surfaceContainer,tile),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                                2 -> key(m.place.key){Radar(m)}
+                                else -> Menu(m)
+                            }
+                            Spacer(Modifier.height(22.dp))
+                        }
+                    }
+                }
+            }
+            if(m.sheet.isNotEmpty()) ModalBottomSheet(onDismissRequest={m.sheet=""}){
+                if(m.sheet=="places") Places(m) else {
+                    Column(Modifier.padding(horizontal=22.dp,vertical=15.dp)){
+                        Heavy(m.sheet.substringBefore("\n"),23,lines=3)
+                        Spacer(Modifier.height(12.dp))
+                        Text(m.sheet.substringAfter("\n"))
+                        Button({m.sheet=""},Modifier.fillMaxWidth().padding(vertical=20.dp)){Text("Done")}
+                    }
+                }
+            }
+        }
+    }
+}
