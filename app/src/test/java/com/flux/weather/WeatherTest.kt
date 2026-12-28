@@ -18,4 +18,36 @@ class WeatherTest {
         assertEquals("Unavailable",label(-1))
         assertEquals(baghdad,Place.read(JSONObject(baghdad.json().toString())))
     }
+
+    @Test fun forecastUsesCityTimeAndHandlesGaps(){
+        val weather = parseWeather(JSONObject("""
+        {
+          "stamp": 0,
+          "forecast": {
+            "timezone": "Asia/Baghdad",
+            "current": {
+              "temperature_2m": 14, "apparent_temperature": 12, "weather_code": 1, "is_day": 0,
+              "wind_speed_10m": 10, "wind_direction_10m": 315, "relative_humidity_2m": 46,
+              "surface_pressure": 1011.2, "visibility": 7500
+            },
+            "hourly": {
+              "time":["1970-01-01T02:00","1970-01-01T03:00"],
+              "temperature_2m":[12,14], "precipitation_probability":[0,null],
+              "wind_speed_10m":[10,10], "weather_code":[1,1], "is_day":[0,0]
+            },
+            "daily": {
+              "time":["1970-01-01"], "temperature_2m_max":[19], "temperature_2m_min":[12],
+              "weather_code":[2], "precipitation_probability_max":[null], "sunrise":[null],
+              "sunset":[null], "uv_index_max":[null], "wind_gusts_10m_max":[null]
+            }
+          }
+        }
+        """))
+        assertEquals(3,weather.local.hour)
+        assertEquals(-1,weather.upcoming().single().rain)
+        assertEquals(7.5,weather.visibility,0.001)
+        assertNull(weather.air)
+        assertTrue(weather.night)
+        assertEquals("—",clock(weather.days.single().sunset))
+    }
 }

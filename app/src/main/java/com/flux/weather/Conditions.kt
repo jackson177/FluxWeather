@@ -104,6 +104,8 @@ import androidx.compose.ui.semantics.*
                 Icon(Icons.Default.LocationOn,null,tint=fg)
                 Heavy(" "+m.place.name,22,Modifier.weight(1f,false),fg)
                 Icon(Icons.Default.KeyboardArrowDown,null,tint=fg)
+                Spacer(Modifier.weight(.01f))
+                Heavy(w.local.format(DateTimeFormatter.ofPattern("MMM d")),13,color=fg)
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Heavy(m.temp(w.temp),76,Modifier.weight(1f),fg)
@@ -134,7 +136,7 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
             }
         }
     }
-    Section("Conditions")
+    Section("Conditions"){IconButton({m.tab=3}){Icon(Icons.Default.Tune,"Customize conditions")}}
     val d=w.days.first()
     val air=w.air
     val phase=((w.local.toLocalDate().toEpochDay()-10962)/29.53059).let{it-floor(it)}
@@ -176,6 +178,21 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
     Spacer(Modifier.height(13.dp))
     val lo=w.days.minOf{it.low}
     val range=(w.days.maxOf{it.high}-lo).coerceAtLeast(1.0)
+    if(mode!=0){
+        Column(Modifier.fillMaxWidth().background(cs.surfaceContainer,tile).padding(12.dp)){
+            Heavy(if(mode==1)"Daily highs" else "Peak precipitation chance")
+            Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.Bottom){
+                w.days.forEach{d->
+                    val fraction=if(mode==1)((d.high-lo)/range).toFloat() else d.rain.coerceAtLeast(0)/100f
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                        Box(Modifier.size(13.dp, (4+fraction*85).dp).background(if(mode==1)cs.primary else Color(0xff73acdf),capsule))
+                        Sub(d.date.dayOfMonth.toString())
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+    }
     w.days.forEachIndexed{i,d->
         Column(Modifier.fillMaxWidth().padding(bottom=4.dp).clip(RoundedCornerShape(if(i==0)24.dp else 6.dp,if(i==0)24.dp else 6.dp,
             if(i==w.days.lastIndex)24.dp else 6.dp,if(i==w.days.lastIndex)24.dp else 6.dp)).background(cs.surfaceContainer)

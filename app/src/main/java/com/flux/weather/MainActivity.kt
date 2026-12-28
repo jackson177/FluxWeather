@@ -1,4 +1,6 @@
 package com.flux.weather
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.composed
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -20,6 +22,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import java.time.*
@@ -72,11 +76,13 @@ fun Modifier.springTap(action:()->Unit)=composed {
     val scale by animateFloatAsState(if(pressed&&animations.current).95f else 1f,spring(.55f,620f),label="Press")
     scale(scale).clickable(interaction,null,role=Role.Button,onClick=action)
 }
+val pop=FontFamily(Font(R.font.pop_bold,FontWeight.Bold))
+val dm=FontFamily(Font(R.font.dm_bold,FontWeight.Bold))
 @Composable fun Heavy(str:String,size:Int=16,modifier:Modifier=Modifier,color:Color=Color.Unspecified,lines:Int=1){
-    Text(str,modifier,color,fontSize=size.sp,lineHeight=(size*1.2).sp,fontWeight=FontWeight.Black,
+    Text(str,modifier,color,fontSize=size.sp,lineHeight=(size*1.2).sp,fontFamily=if(size>=18)pop else dm,fontWeight=FontWeight.Bold,
         letterSpacing=(-size*.035).sp,maxLines=lines,overflow=TextOverflow.Ellipsis)
 }
-@Composable fun Sub(str:String,modifier:Modifier=Modifier)=Text(str,modifier,color=muted,fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium)
+@Composable fun Sub(str:String,modifier:Modifier=Modifier)=Text(str,modifier,color=muted,fontSize=13.sp,lineHeight=18.sp,fontFamily=dm,fontWeight=FontWeight.Bold)
 @Composable fun Section(str:String,end:@Composable ()->Unit={}){
     Row(Modifier.fillMaxWidth().padding(start=3.dp,top=17.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
         Heavy(str,21,Modifier.weight(1f));end()
