@@ -53,6 +53,10 @@ try:
         assert any(t.startswith(city+" · ") for t in labels)
     verify_city("Baghdad")
     y=int(height*.53)
+    preview = next(n for n in dump().iter() if "Use city Erbil" in n.get("content-desc",""))
+    left,top,right,bottom=map(int,re.findall(r"\d+",preview.get("bounds")))
+    assert abs((right-left)/(bottom-top)-58/222)<.02, preview.attrib
+    (out/"preview.png").write_bytes(adb("exec-out","screencap","-p"))
     adb("shell","input","swipe",int(width*.68),y,int(width*.12),y,420)
     time.sleep(1)
     verify_city("Baghdad")

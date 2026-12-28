@@ -65,21 +65,10 @@ class MainActivity:ComponentActivity(){
 }
 
 val cs @Composable get()=MaterialTheme.colorScheme
-val brand=Color(0xff85d6c3)
-val ink=Color(0xff00382f)
 val tile=RoundedCornerShape(25.dp)
 val capsule=RoundedCornerShape(50)
 val animations=compositionLocalOf { true }
 val muted @Composable get()=cs.onSurfaceVariant
-val evergreen=darkColorScheme(primary=brand,onPrimary=ink,primaryContainer=Color(0xff005144),onPrimaryContainer=Color(0xffa4f2df),
-    secondary=Color(0xffa2cede),secondaryContainer=Color(0xff244b58),onSecondaryContainer=Color(0xffc4ecfc),
-    tertiary=Color(0xffffbe87),tertiaryContainer=Color(0xff673d15),onTertiaryContainer=Color(0xffffdcc0),background=Color(0xff17181e),surface=Color(0xff17181e),
-    surfaceContainer=Color(0xff292b33),surfaceContainerHigh=Color(0xff373945),surfaceContainerLow=Color(0xff22242c),
-    onSurface=Color(0xfff3f2fa),onSurfaceVariant=Color(0xffc6c7d5))
-val paper=lightColorScheme(primary=Color(0xff006b59),primaryContainer=Color(0xffa4f2df),onPrimaryContainer=ink,
-    secondary=Color(0xff366273),secondaryContainer=Color(0xffc4ecfc),onSecondaryContainer=Color(0xff062e3a),
-    tertiary=Color(0xff89501c),tertiaryContainer=Color(0xffffdcc0),onTertiaryContainer=Color(0xff361b00),surface=Color(0xfff4fbf7),background=Color(0xfff4fbf7),
-    surfaceContainer=Color(0xffe5efea),surfaceContainerHigh=Color(0xffdae7e1))
 val tabs=listOf("Today","Forecast","Radar","Menu")
 fun Modifier.springTap(action:()->Unit)=composed {
     val interaction=remember{MutableInteractionSource()}
@@ -120,15 +109,11 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
         }
     }
 }
-// Flux Notes uses the light primary tone even when the surrounding UI is light.
-val fluxAccent=staticCompositionLocalOf{Color(0xffc1cad6)}
-val fluxInk=Color(0xff1c1c1e)
-
 @Composable fun AppIcon(){
     // The launcher vector includes adaptive-icon safe margins. Size the visible glyph to 38 dp.
     Box(Modifier.size(38.dp),contentAlignment=Alignment.Center){
         Icon(painterResource(R.drawable.weather_mono),"Flux Weather",
-            Modifier.requiredSize(74.dp).offset(y=(-1).dp),tint=if(cs.surface.luminance()<.5f)fluxAccent.current else cs.primary)
+            Modifier.requiredSize(74.dp).offset(y=(-1).dp),tint=cs.primary)
     }
 }
 
@@ -138,19 +123,19 @@ val fluxInk=Color(0xff1c1c1e)
         animationSpec=if(animations.current)tween(210,easing=FastOutSlowInEasing) else snap(),
         label="New city width")
     val extra=84.dp*LocalDensity.current.fontScale.coerceIn(1f,1.8f)
-    val shape=RoundedCornerShape(18.dp+5.dp*progress)
+    val shape=RoundedCornerShape(18.dp+6.dp*progress)
     val tick=haptics.current
     // Hold the trailing edge still while the leading edge and plus slide together.
     Box(Modifier.width(56.dp+extra).height(56.dp),contentAlignment=Alignment.CenterEnd){
         Box(Modifier.width(56.dp+extra*progress).fillMaxHeight().shadow(5.dp,shape).clip(shape)
-            .background(fluxAccent.current).semantics(mergeDescendants=true){
+            .background(cs.primary).semantics(mergeDescendants=true){
                 contentDescription="New city"
                 stateDescription=if(compact)"Collapsed" else "Expanded"
             }.clickable(role=Role.Button){tick();open()},contentAlignment=Alignment.CenterStart){
-            Icon(Icons.Rounded.Add,null,Modifier.padding(start=16.dp).size(24.dp),tint=fluxInk)
+            Icon(Icons.Rounded.Add,null,Modifier.padding(start=16.dp).size(24.dp),tint=cs.onPrimary)
             if(progress>0f)Text("New city",Modifier.offset(x=48.dp).wrapContentWidth(Alignment.Start,unbounded=true)
                 .graphicsLayer{alpha=((progress-.22f)/.78f).coerceIn(0f,1f)}
-                .clearAndSetSemantics{},color=fluxInk,fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                .clearAndSetSemantics{},color=cs.onPrimary,fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
         }
     }
 }
@@ -180,17 +165,9 @@ val fluxInk=Color(0xff1c1c1e)
 @Composable fun Flux(m:Model){
     val context=LocalContext.current
     val dark=if(m.theme==0)isSystemInDarkTheme() else m.theme!=1
-    val accent=remember(context,m.dynamic,LocalConfiguration.current){
-        when{
-            !m.dynamic->Color(0xffc1cad6)
-            Build.VERSION.SDK_INT>=31->dynamicDarkColorScheme(context).primary
-            else->Color(0xffbbd1ff)
-        }
+    val colors=remember(context,LocalConfiguration.current,dark,m.theme,m.dynamic){
+        fluxPalette(context,dark,m.theme==3,m.dynamic)
     }
-    val base=if(m.dynamic&&Build.VERSION.SDK_INT>=31){
-        if(dark)dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    }else if(dark)evergreen else paper
-    val colors=if(m.theme==3)base.copy(background=Color.Black,surface=Color.Black,surfaceContainerLow=Color(0xff101014)) else base
     val view=LocalView.current
     SideEffect {
         WindowCompat.getInsetsController((context as Activity).window,view).apply{
@@ -216,7 +193,7 @@ val fluxInk=Color(0xff1c1c1e)
         if(m.tab!=pager.settledPage)tick()
         m.tab=pager.settledPage
     }
-    CompositionLocalProvider(animations provides enabled,haptics provides tick,fluxAccent provides accent){
+    CompositionLocalProvider(animations provides enabled,haptics provides tick){
         MaterialTheme(colorScheme=colors){
             BackHandler(m.tab!=0 && m.sheet.isEmpty()){go(0)}
             val scrolls=List(4){rememberScrollState()}

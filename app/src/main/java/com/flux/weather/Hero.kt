@@ -31,6 +31,7 @@ import kotlinx.coroutines.*
 
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.*
 
 internal fun hylaIcon(code:Int,night:Boolean):String {
@@ -79,7 +80,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     else -> if(night)R.drawable.frog285 to .49f else R.drawable.frog113 to .27f
 }
 
-@Composable private fun CityCard(m:Model,p:Place?,distance:()->Float,width:Dp,action:()->Unit){
+@Composable private fun CityCard(m:Model,p:Place?,distance:()->Float,width:Dp,visibleWidth:()->Dp,action:()->Unit){
     val w=p?.let{m.preview(it)}
     val selected=p?.key==m.place.key
     val night=w?.night==true
@@ -88,16 +89,16 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     val bg=listOf(cs.primaryContainer,cs.secondaryContainer)
     val act=if(p==null)"Add city" else if(selected)"Selected city" else "Use city"
     val icon=if(p==null)Icons.Default.Add else if(selected)Icons.Default.Check else Icons.Default.ArrowForward
-    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
         .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.clickable(onClick=action)){
         val full=width
         val h=minOf(132.dp,with(LocalDensity.current){320.toDp()}.coerceAtLeast(108.dp))
         val bitmap=ImageBitmap.imageResource(art)
         val panorama=h*(bitmap.width.toFloat()/bitmap.height)
-        val cardWidth=maxWidth
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h).wrapContentSize(Alignment.TopStart,unbounded=true)){
             Image(bitmap,null,Modifier.size(panorama,h).graphicsLayer{
-                val focusX=cardWidth*.71f-(cardWidth*.71f-29.dp)*distance().coerceIn(0f,1f)
+                val cardWidth=visibleWidth()
+                val focusX=cardWidth*(.71f-.21f*abs(distance()).coerceAtMost(1f))
                 translationX=(focusX-panorama*focus).coerceIn(minOf(0.dp,cardWidth-panorama),0.dp).toPx()
             },contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
         }
@@ -106,7 +107,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                 Icon(icon, null,Modifier.size(40.dp).background(Color.White,capsule).padding(7.dp),ink)
             }
         }else{
-            Box(Modifier.matchParentSize().graphicsLayer{alpha=(1f-abs(distance())).coerceIn(0f,1f)}.wrapContentSize(Alignment.TopStart,unbounded=true)){
+            Box(Modifier.matchParentSize().graphicsLayer{alpha=(1f-abs(distance())*1.6f).coerceIn(0f,1f)}.wrapContentSize(Alignment.TopStart,unbounded=true)){
                 Box(Modifier.size(full,222.dp)){
                     Row(Modifier.padding(14.dp).background(cs.primaryContainer.copy(.94f),capsule).padding(horizontal=11.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
                         Icon(icon,null,Modifier.size(17.dp),text)
@@ -119,7 +120,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                             Heavy(label(w.code),15,Modifier.background(cs.primaryContainer.copy(.96f),capsule).padding(horizontal=10.dp,vertical=5.dp),text)
                         }
                         val day=w.days.first()
-                        Heavy("↑ ${m.temp(day.high)}   ↓ ${m.temp(day.low)}",14,Modifier.align(Alignment.BottomStart).padding(14.dp).background(cs.primary,capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onPrimary)
+                        Heavy("↑ ${m.temp(day.high)}   ↓ ${m.temp(day.low)}",14,Modifier.align(Alignment.BottomStart).padding(14.dp).background(cs.onPrimaryContainer,capsule).padding(horizontal=12.dp,vertical=7.dp),cs.primaryContainer)
                     }else Heavy(if(selected)"Weather unavailable" else "Tap for forecast",16,Modifier.padding(start=17.dp,top=65.dp),text)
                 }
             }
@@ -154,7 +155,8 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
         BoxWithConstraints(Modifier.fillMaxWidth().height(222.dp).clipToBounds()){
             val gap=9.dp
             val available=maxWidth
-            val active=available-gap-58.dp
+            val peek=58.dp
+            val active=available-gap-peek
             val stride=with(LocalDensity.current){(active+gap).toPx()}
             val rtl=if(LocalLayoutDirection.current==LayoutDirection.Rtl)-1 else 1
             val drag=rememberDraggableState{dx->position=(position-rtl*dx/stride).coerceIn(0f,n-1f)}
@@ -163,16 +165,35 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                     val bias=(velocity*rtl/stride*.16f).coerceIn(-.49f,.49f)
                     glide((position-bias).roundToInt().coerceIn(cities.indices))
                 })){
-                // Fixed-size neighbors slide on graphics layers without remeasuring text as the finger moves.
-                for(i in maxOf(0,nearest-2)..minOf(if(n<16)n else n-1,nearest+2)){
+                // Measure the rounded container at its actual width. Only the artwork
+                // and clip change during a swipe, while text keeps its full layout.
+                for(i in maxOf(0,nearest-1)..minOf(if(n<16)n else n-1,nearest+2)){
                     val p=cities.getOrNull(i)
                     key(p?.key){
                         if(p!=null)LaunchedEffect(p.key,m.place.key){delay(80);m.loadPreview(p)}
-                        val width=if(p==null)58.dp else if(n==16 && i==15)available else active
-                        Box(Modifier.width(width).fillMaxHeight().graphicsLayer{
-                            translationX=rtl*(i-position)*stride
+                        val full=if(n==16 && i==15)available else active
+                        fun visibleWidth():Dp{
+                            val d=i-position
+                            return when{
+                                d<=0f->full*(1f+d).coerceAtLeast(0f)
+                                d<1f->full*(1f-d)+peek*d
+                                else->peek
+                            }
+                        }
+                        Box(Modifier.layout{measurable,constraints->
+                            val d=i-position
+                            val x=when{
+                                d<=0f->0.dp
+                                d<=1f->(active+gap)*d
+                                else->active+gap+(peek+gap)*(d-1f)
+                            }.roundToPx()
+                            val w=visibleWidth().roundToPx()
+                            val child=measurable.measure(Constraints.fixed(w.coerceAtLeast(1),constraints.maxHeight))
+                            layout(constraints.maxWidth,constraints.maxHeight){
+                                if(w>0 && x<constraints.maxWidth)child.placeRelative(x,0)
+                            }
                         }){
-                            CityCard(m,p,{i-position},width){
+                            CityCard(m,p,{i-position},full,::visibleWidth){
                                 tick()
                                 if(p==null)m.sheet="places" else {
                                     glide(i)
@@ -186,16 +207,20 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
         }
         if(n>1){
             val selected=cs.primary
-            val other=muted.copy(.34f)
+            val other=muted.copy(.4f)
+            // Transfer the extra 15 dp between neighbors, keeping the group centered
+            // and the original 6 dp gaps intact even halfway between pages.
             Canvas(Modifier.fillMaxWidth().padding(top=9.dp).height(6.dp)){
-                val pitch=12.dp.toPx()
-                val first=(size.width-(n-1)*pitch)/2
+                val dot=6.dp.toPx()
+                val extra=15.dp.toPx()
+                var left=(size.width-((2*n-1)*dot+extra))/2
                 for(i in cities.indices){
-                    val x=first+pitch*i
-                    drawCircle(other,2.7.dp.toPx(),Offset(x,center.y))
+                    val share=(1f-abs(i-position)).coerceIn(0f,1f)
+                    val width=dot+extra*share
+                    val x=if(layoutDirection==LayoutDirection.Rtl)size.width-left-width else left
+                    drawRoundRect(lerp(other,selected,share),Offset(x,0f),Size(width,size.height),CornerRadius(dot/2))
+                    left+=width+dot
                 }
-                val at=first+pitch*(if(layoutDirection==LayoutDirection.Rtl)n-1-position else position)
-                drawRoundRect(selected,Offset(at-7.dp.toPx(),0f),Size(14.dp.toPx(),size.height),CornerRadius(size.height/2))
             }
         }
     }
@@ -205,8 +230,8 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     val next=w.upcoming().drop(1).take(4)
     val note=outlook(next,m.fahrenheit,m.miles)
     val d=w.days.first()
-    val accent=fluxAccent.current
-    val color=fluxInk
+    val accent=cs.primaryContainer
+    val color=cs.onPrimaryContainer
     val motion=animations.current
     val temperatures=listOf(w.temp)+next.map{it.temp}
     val low=temperatures.min()
