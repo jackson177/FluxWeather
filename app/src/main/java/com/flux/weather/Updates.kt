@@ -17,7 +17,7 @@ class WeatherWidget:AppWidgetProvider(){
         updateAll(context)
         schedule(context)
         val db=Store(context)
-        if(System.currentTimeMillis()-(db.cached(db.current())?.stamp?:0)>1800000)
+        if(System.currentTimeMillis()-(db.cached(db.home())?.stamp?:0)>1800000)
             WorkManager.getInstance(context).enqueueUniqueWork("widget-refresh",ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<WeatherWorker>().setConstraints(network()).build())
     }
@@ -28,7 +28,7 @@ class WeatherWidget:AppWidgetProvider(){
             val ids=ids(c)
             if(ids.isEmpty())return
             val db=Store(c)
-            val p=db.current()
+            val p=db.home()
             val w=db.cached(p)
             val views=RemoteViews(c.packageName,R.layout.widget)
             views.setTextViewText(R.id.city,p.name)
@@ -52,11 +52,18 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
     override suspend fun doWork():Result=withContext(Dispatchers.IO){
         val c=applicationContext
         val db=Store(c)
-        val p=db.current()
-        val w=try {db.refresh(p)}catch(e:Exception){return@withContext if(runAttemptCount<2)Result.retry() else Result.failure()}
-        WeatherWidget.updateAll(c)
-        if(p.key!=db.current().key)return@withContext Result.success()
         val prefs=db.prefs
+        val home=db.home()
+        val p=db.alerts()
+        val widget=WeatherWidget.ids(c).isNotEmpty()
+        val saved=if(widget)runCatching{db.refresh(home)}.getOrNull() else null
+        if(widget)WeatherWidget.updateAll(c)
+        val outcome=if(widget && saved==null && runAttemptCount<2)Result.retry() else Result.success()
+        if(listOf("rain","dust","daily").none{prefs.getBoolean(it,false)})return@withContext outcome
+        val w=saved?.takeIf{p.key==home.key}?:try{db.refresh(p)}catch(e:Exception){
+            return@withContext if(runAttemptCount<2)Result.retry() else Result.failure()
+        }
+        if(db.alerts().key!=p.key)return@withContext outcome
         val manager=c.getSystemService(NotificationManager::class.java)
         if(!manager.areNotificationsEnabled())return@withContext Result.success()
         manager.createNotificationChannel(NotificationChannel("weather","Weather updates",NotificationManager.IMPORTANCE_DEFAULT))
@@ -69,7 +76,7 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
             try {manager.notify(id,notification);prefs.edit().putLong(key,now).apply()}catch(_:SecurityException){}
         }
         val now=java.time.LocalDateTime.now()
-        if(prefs.getBoolean("daily",false)&&dailyDue(now,prefs.getInt("morning",8),prefs.getString("dailySent",null))){
+        if(prefs.getBoolean("daily",false)&&dailyDue(now,prefs.getInt("morning",8),prefs.getString("dailySent-${p.key}",null))){
             val day=w.days.first()
             val f=prefs.getBoolean("f",false)
             val rain=if(day.rain>=0)" · ${day.rain}% precipitation" else ""
@@ -80,13 +87,13 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
                 .setContentIntent(launchApp(c)).setOnlyAlertOnce(true).setAutoCancel(true).build()
             try{
                 manager.notify(3,notification)
-                prefs.edit().putString("dailySent",now.toLocalDate().toString()).apply()
+                prefs.edit().putString("dailySent-${p.key}",now.toLocalDate().toString()).apply()
             }catch(_:SecurityException){}
         }
         val chance=w.upcoming().take(3).maxOfOrNull {it.rain}?:0
         if(prefs.getBoolean("rain",false)&&chance>=60)alert(1,"Precipitation likely","Up to $chance% chance in the next three hours.")
         val dust=w.air?.dust
         if(prefs.getBoolean("dust",false)&&dust!=null&&dust>=100)alert(2,"Dust forecast","Estimated dust concentration $dust µg/m³.")
-        Result.success()
+        outcome
     }
 }

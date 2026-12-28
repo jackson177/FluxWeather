@@ -58,17 +58,21 @@ class MainActivity:ComponentActivity(){
 }
 
 val cs @Composable get()=MaterialTheme.colorScheme
-val brand=Color(0xFFC6C6FF)
-val ink=Color(0xFF232346)
+val brand=Color(0xff85d6c3)
+val ink=Color(0xff00382f)
 val tile=RoundedCornerShape(25.dp)
 val capsule=RoundedCornerShape(50)
 val animations=compositionLocalOf { true }
 val muted @Composable get()=cs.onSurfaceVariant
-val lilac=darkColorScheme(primary=brand,onPrimary=ink,background=Color(0xff17181e),surface=Color(0xff17181e),
+val evergreen=darkColorScheme(primary=brand,onPrimary=ink,primaryContainer=Color(0xff005144),onPrimaryContainer=Color(0xffa4f2df),
+    secondary=Color(0xffa2cede),secondaryContainer=Color(0xff244b58),onSecondaryContainer=Color(0xffc4ecfc),
+    tertiary=Color(0xffffbe87),tertiaryContainer=Color(0xff673d15),onTertiaryContainer=Color(0xffffdcc0),background=Color(0xff17181e),surface=Color(0xff17181e),
     surfaceContainer=Color(0xff292b33),surfaceContainerHigh=Color(0xff373945),surfaceContainerLow=Color(0xff22242c),
     onSurface=Color(0xfff3f2fa),onSurfaceVariant=Color(0xffc6c7d5))
-val paper=lightColorScheme(primary=Color(0xff52519b),surface=Color(0xfff7f6ff),background=Color(0xfff7f6ff),
-    surfaceContainer=Color(0xffe8e8f4),surfaceContainerHigh=Color(0xffdcdced))
+val paper=lightColorScheme(primary=Color(0xff006b59),primaryContainer=Color(0xffa4f2df),onPrimaryContainer=ink,
+    secondary=Color(0xff366273),secondaryContainer=Color(0xffc4ecfc),onSecondaryContainer=Color(0xff062e3a),
+    tertiary=Color(0xff89501c),tertiaryContainer=Color(0xffffdcc0),onTertiaryContainer=Color(0xff361b00),surface=Color(0xfff4fbf7),background=Color(0xfff4fbf7),
+    surfaceContainer=Color(0xffe5efea),surfaceContainerHigh=Color(0xffdae7e1))
 val tabs=listOf("Today","Forecast","Radar","Menu")
 fun Modifier.springTap(action:()->Unit)=composed {
     val interaction=remember{MutableInteractionSource()}
@@ -116,7 +120,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
     val dark=if(m.theme==0)isSystemInDarkTheme() else m.theme!=1
     val base=if(m.dynamic&&Build.VERSION.SDK_INT>=31){
         if(dark)dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    }else if(dark)lilac else paper
+    }else if(dark)evergreen else paper
     val colors=if(m.theme==3)base.copy(background=Color.Black,surface=Color.Black,surfaceContainerLow=Color(0xff101014)) else base
     val view=LocalView.current
     SideEffect {
@@ -203,7 +207,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                     close()
                 }
                 AlertDialog(onDismissRequest={close()},title={Heavy("Morning forecast",22)},
-                    text={Text("Get the high, low and rain chance for your selected city each day after 8 AM. You can change the time in Menu.")},
+                    text={Text("Get the high, low and rain chance for ${m.alerts.name} each day after 8 AM. You can change the time in Menu.")},
                     confirmButton={TextButton({
                         if(Build.VERSION.SDK_INT>=33)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                         else {m.daily=true;m.save();close()}

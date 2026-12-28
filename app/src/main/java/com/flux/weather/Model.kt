@@ -11,7 +11,9 @@ class Model(app:Application):AndroidViewModel(app) {
     val store=Store(app)
     private val prefs=store.prefs
     var cities by mutableStateOf(store.places())
-    var place by mutableStateOf(store.current())
+    var home by mutableStateOf(store.home())
+    var alerts by mutableStateOf(store.alerts())
+    var place by mutableStateOf(home)
     var data by mutableStateOf(store.cached(place))
     var busy by mutableStateOf(false)
     var error by mutableStateOf(false)
@@ -27,7 +29,7 @@ class Model(app:Application):AndroidViewModel(app) {
     var miles by mutableStateOf(prefs.getBoolean("miles",false))
     var motion by mutableStateOf(prefs.getBoolean("motion",true))
     var extra by mutableStateOf(prefs.getBoolean("extra",true))
-    var dynamic by mutableStateOf(prefs.getBoolean("dynamic",false))
+    var dynamic by mutableStateOf(prefs.getBoolean("paletteV2",true))
     var rain by mutableStateOf(prefs.getBoolean("rain",false))
     var dust by mutableStateOf(prefs.getBoolean("dust",false))
     var sample by mutableStateOf(false)
@@ -37,7 +39,7 @@ class Model(app:Application):AndroidViewModel(app) {
     fun wind(value:Double)=speed(value,miles)
     fun save(){
         prefs.edit().putBoolean("daily",daily).putBoolean("vibrate",vibrate).putInt("morning",morning).putInt("theme",theme).putBoolean("f",fahrenheit).putBoolean("miles",miles)
-            .putBoolean("motion",motion).putBoolean("extra",extra).putBoolean("dynamic",dynamic)
+            .putBoolean("motion",motion).putBoolean("extra",extra).putBoolean("paletteV2",dynamic)
             .putBoolean("rain",rain).putBoolean("dust",dust).apply()
         WeatherWidget.updateAll(store.context)
         schedule(store.context)
@@ -67,17 +69,33 @@ class Model(app:Application):AndroidViewModel(app) {
         request=0
         refresh()
     }
+    fun setMainCity(p:Place){
+        home=p
+        choose(p)
+    }
+    fun notifyFor(p:Place){
+        alerts=p
+        persist()
+    }
+    fun move(i:Int,delta:Int){
+        if(i !in cities.indices || i+delta !in cities.indices)return
+        cities=cities.toMutableList().apply{add(i+delta,removeAt(i))}
+        persist()
+    }
     private fun persist(){
+        if(sample)return
         prefs.edit().putString("places",org.json.JSONArray(cities.map{it.json()}).toString())
-            .putString("current",place.key).apply()
+            .putString("current",place.key).putString("home",home.key).putString("alerts",alerts.key).apply()
         WeatherWidget.updateAll(store.context)
     }
     fun remove(p:Place){
         if(cities.size==1)return
         previews.remove(p.key)
         cities=cities.filterNot { it.key==p.key }
-        prefs.edit().remove(p.key).apply()
-        if(p.key==place.key)choose(cities.first()) else persist()
+        if(p.key==home.key)home=cities.first()
+        if(p.key==alerts.key)alerts=home
+        if(!sample)prefs.edit().remove(p.key).apply()
+        if(p.key==place.key)choose(home) else persist()
     }
     fun refresh(force:Boolean=false){
         job?.cancel()

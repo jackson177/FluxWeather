@@ -28,6 +28,9 @@ import java.util.Locale
 import kotlin.math.*
 import kotlinx.coroutines.*
 
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
@@ -39,11 +42,17 @@ private class Grid(p:Place,val z:Int){
     val y=(1-asinh(tan(Math.toRadians(p.lat.coerceIn(-85.0,85.0))))/PI)/2*n
     fun lat(d:Double)=Math.toDegrees(atan(sinh(PI*(1-2*(y+d)/n))))
     fun lon(d:Double)=((x+d)*360/n+360)%360-180
+    fun offset(p:Place):Offset{
+        val city=Grid(p,z)
+        val dx=city.x-x
+        return Offset((dx-n*round(dx/n)).toFloat(),(city.y-y).toFloat())
+    }
     fun map(cache:File,path:String=""):ImageBitmap{
         val bitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
         val canvas=android.graphics.Canvas(bitmap)
         for(i in x.roundToInt()-1..x.roundToInt())for(j in y.roundToInt()-1..y.roundToInt()){
             if(j !in 0 until n)continue
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
             val key="$z/${(i+n)%n}/$j"
             val file=File(cache,"osm-"+key.replace('/','-')+".png")
             val tile=if(path=="coverage"){
@@ -80,17 +89,23 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
 @Composable fun Radar(m:Model){
     var layer by rememberSaveable{mutableIntStateOf(0)}
     var z by rememberSaveable{mutableIntStateOf(7)}
+    var mapCenter by remember(m.place.key){mutableStateOf(m.place)}
+    var shift by remember{mutableStateOf(Offset.Zero)}
+    var zoom by remember{mutableFloatStateOf(1f)}
     var refresh by remember{mutableIntStateOf(0)}
     val tick=haptics.current
     val cache=LocalContext.current.cacheDir
     Section(m.place.name){
-        IconButton({if(z>5){z--;tick()}},enabled=z>5){Icon(Icons.Default.Remove,"Zoom out")}
+        IconButton({if(z>3){z--;tick()}},enabled=z>3){Icon(Icons.Default.Remove,"Zoom out")}
         IconButton({if(z<7){z++;tick()}},enabled=z<7){Icon(Icons.Default.Add,"Zoom in")}
+        IconButton({mapCenter=m.place;z=7;tick()}){Icon(Icons.Default.MyLocation,"Recenter on ${m.place.name}")}
         IconButton({refresh++}){Icon(Icons.Default.Refresh,"Refresh map")}
     }
     Seg(listOf("Rain","Temperature","Clouds"),layer){layer=it}
     if(m.sample){Sub("Live maps are disabled in preview mode.");return}
-    val grid=remember(z,refresh){Grid(m.place,z)}
+    val grid=remember(z,refresh,mapCenter){Grid(mapCenter,z)}
+    Sub(if(mapCenter==m.place)"Drag or pinch to explore · Dot marks ${m.place.name}" else
+        String.format(Locale.US,"%.2f°, %.2f°  ·  Zoom %d",mapCenter.lat,mapCenter.lon,z))
     val map by produceState<Result<ImageBitmap>?>(null,grid){
         value=null;value=withContext(Dispatchers.IO){runCatching{grid.map(cache)}}
     }
@@ -122,8 +137,31 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
             }
         }
         Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(tile).background(cs.surfaceContainer),contentAlignment=Alignment.Center){
-            map?.getOrNull()?.let{Image(it,"Map of ${m.place.name}",Modifier.fillMaxSize())}
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(tile).background(cs.surfaceContainer)
+            .pointerInput(grid){
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed=false)
+                    do {
+                        val event=awaitPointerEvent()
+                        val factor=event.calculateZoom()
+                        if(factor.isFinite())zoom=(zoom*factor).coerceIn(.5f,2f)
+                        shift+=event.calculatePan()
+                        event.changes.forEach{it.consume()}
+                    }while(event.changes.any{it.pressed})
+                    if(shift.getDistance()>viewConfiguration.touchSlop){
+                        val dx=(-shift.x/size.width/zoom).toDouble()
+                        val dy=(-shift.y/size.height/zoom).toDouble()
+                        mapCenter=Place("Map center",grid.lat(dy).coerceIn(-85.0,85.0),grid.lon(dx))
+                    }
+                    z=(z+log2(zoom.toDouble()).roundToInt()).coerceIn(3,7)
+                    shift=Offset.Zero
+                    zoom=1f
+                }
+            },contentAlignment=Alignment.Center){
+            Box(Modifier.fillMaxSize().graphicsLayer{
+                translationX=shift.x;translationY=shift.y;scaleX=zoom;scaleY=zoom
+            },contentAlignment=Alignment.Center){
+            map?.getOrNull()?.let{Image(it,"Map around ${mapCenter.name}",Modifier.fillMaxSize())}
             mask?.let{Image(it,"Outside radar coverage",Modifier.fillMaxSize(),alpha=.40f)}
             overlay?.getOrNull()?.let{Image(it,"Precipitation",Modifier.fillMaxSize())}
             if(layer!=0&&frame!=null){
@@ -139,7 +177,15 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
                         }
                     }}
                 }
-            }else Box(Modifier.size(15.dp).background(ink,CircleShape).border(3.dp,Color.White,CircleShape))
+            }else{
+                val delta=grid.offset(m.place)
+                Canvas(Modifier.fillMaxSize()){
+                    val point=this.center+delta*size.width
+                    drawCircle(Color.White,9.dp.toPx(),point)
+                    drawCircle(ink,6.dp.toPx(),point)
+                }
+            }
+            }
             if(map==null||data==null||(layer==0&&frame!=null&&overlay==null))CircularProgressIndicator()
         }
         if(map?.isFailure==true||data?.isEmpty()==true||overlay?.isFailure==true)
@@ -168,9 +214,51 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
                 Box(Modifier.padding(horizontal=10.dp).weight(1f).height(10.dp).background(Brush.horizontalGradient(listOf(Color(0xff234a92),if(layer==1)Color(0xffb53624) else Color(0xff484756))),capsule))
                 Sub(if(layer==1)m.temp(45.0) else "Overcast")
             }
-            Sub("Nine forecast points · The center is your selected city.")
+            Sub("Nine forecast points around the map center.")
         }
         Source("© OpenStreetMap contributors","https://www.openstreetmap.org/copyright")
         if(layer==0)Source("Radar by RainViewer","https://www.rainviewer.com/") else Source("Forecast by Open-Meteo","https://open-meteo.com/")
+    }
+}
+
+@Composable fun RadarPreview(m:Model,w:Weather){
+    val cache=LocalContext.current.cacheDir
+    val city=m.place
+    Section("Rain radar"){
+        FilledTonalButton({m.request=2}){
+            RadarGlyph(Modifier.size(20.dp),cs.onSecondaryContainer,false)
+            Text("  Explore")
+        }
+    }
+    if(m.sample){Sub("Live maps are disabled in preview mode.");return}
+    key(city.key,w.stamp){
+        var base by remember{mutableStateOf<ImageBitmap?>(null)}
+        var rain by remember{mutableStateOf<ImageBitmap?>(null)}
+        var coverage by remember{mutableStateOf<ImageBitmap?>(null)}
+        var status by remember{mutableStateOf("Loading radar…")}
+        LaunchedEffect(Unit){
+            val grid=Grid(city,7)
+            while(isActive){
+                try{
+                    if(base==null)base=withContext(Dispatchers.IO){grid.map(cache)}
+                    val latest=withContext(Dispatchers.IO){frames(grid,true).last()}
+                    rain=withContext(Dispatchers.IO){grid.map(cache,latest.path)}
+                    status=Instant.ofEpochSecond(latest.time).atZone(w.zone).format(DateTimeFormatter.ofPattern("EEE HH:mm z"))
+                    if(coverage==null)coverage=withContext(Dispatchers.IO){runCatching{grid.map(cache,"coverage")}.getOrNull()}
+                }catch(e:CancellationException){throw e}
+                catch(_:Exception){rain=null;status="Radar unavailable"}
+                delay(600000)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(182.dp).clip(RoundedCornerShape(32.dp)).background(cs.surfaceContainer)
+            .springTap{m.request=2},contentAlignment=Alignment.Center){
+            base?.let{Image(it,"Map of ${city.name}",Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
+            coverage?.let{Image(it,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop,alpha=.4f)}
+            rain?.let{Image(it,"Rain radar",Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
+            if(base!=null)Box(Modifier.size(17.dp).background(cs.primary,CircleShape).border(3.dp,Color.White,CircleShape))
+            Heavy(status,13,Modifier.align(Alignment.TopStart).padding(12.dp).background(cs.surface,capsule).padding(horizontal=12.dp,vertical=6.dp),cs.onSurface)
+            Heavy("© OpenStreetMap contributors · RainViewer",11,Modifier.align(Alignment.BottomEnd).background(cs.surface.copy(.92f),tile).padding(horizontal=9.dp,vertical=4.dp),cs.onSurface)
+        }
+        Sub(if(coverage==null)"Blank areas may lack coverage." else "Shading marks areas outside radar coverage.")
     }
 }

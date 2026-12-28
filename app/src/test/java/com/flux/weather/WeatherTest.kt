@@ -3,6 +3,15 @@ import org.junit.Test
 import org.junit.Assert.*
 import org.json.JSONObject
 class WeatherTest {
+    @Test fun briefUsesOnlyNextFourHours(){
+        val t=java.time.LocalDateTime.of(2026,1,1,21,0)
+        val hours=List(5){Hour(t.plusHours(it.toLong()),20.0,listOf(0,60,20,30,99)[it],32.0,0,false)}
+        val text=outlook(hours,true,true)
+        assertTrue(text.contains("68° by 12 AM"))
+        assertTrue(text.contains("60% precipitation at 10 PM"))
+        assertTrue(text.contains("20 mph"))
+        assertTrue(outlook(emptyList(),false,false).contains("unavailable"))
+    }
     @Test fun units(){
         assertEquals("32°",degree(0.0,true))
         assertEquals("-40°",degree(-40.0,true))

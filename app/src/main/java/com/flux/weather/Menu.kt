@@ -110,12 +110,28 @@ import androidx.compose.ui.semantics.Role
         }else{when(id){1->m.rain=on;2->m.dust=on;else->m.daily=on};m.save()}
     }
     Section("Saved cities"){FilledTonalButton({m.sheet="places"}){Icon(Icons.Default.Add,null);Text(" Add")}}
-    m.cities.forEach{p->
+    Sub("Home opens at launch and powers the widget. The bell chooses the city for alerts.")
+    m.cities.forEachIndexed{i,p->
+        Column(Modifier.padding(top=6.dp).background(cs.surfaceContainer,ends(i,m.cities.size))){
         Row(Modifier.fillMaxWidth().padding(bottom=4.dp).clip(tile).background(cs.surfaceContainer).springTap{m.choose(p)}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(if(m.place.key==p.key)Icons.Default.CheckCircle else Icons.Default.LocationOn,null,tint=cs.primary)
             Column(Modifier.weight(1f).padding(start=10.dp)){Heavy(p.name);Sub(p.region)}
             remember(p,m.data){m.store.cached(p)}?.let{Heavy(m.temp(it.temp),19)}
             if(m.cities.size>1)IconButton({m.remove(p)}){Icon(Icons.Default.Close,"Remove ${p.name}")}
+        }
+            Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+                val main=p.key==m.home.key
+                val bell=p.key==m.alerts.key
+                IconToggleButton(main,{m.setMainCity(p)}){
+                    Icon(if(main)Icons.Filled.Home else Icons.Outlined.Home,"Home city ${p.name}")
+                }
+                IconToggleButton(bell,{m.notifyFor(p)}){
+                    Icon(if(bell)Icons.Filled.Notifications else Icons.Outlined.Notifications,"Alerts for ${p.name}")
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton({m.move(i,-1)},enabled=i>0){Icon(Icons.Default.KeyboardArrowUp,"Move ${p.name} up")}
+                IconButton({m.move(i,1)},enabled=i<m.cities.lastIndex){Icon(Icons.Default.KeyboardArrowDown,"Move ${p.name} down")}
+            }
         }
     }
     Section("Appearance")
@@ -129,8 +145,8 @@ import androidx.compose.ui.semantics.Role
     Seg(listOf("Celsius °C","Fahrenheit °F"),if(m.fahrenheit)1 else 0){m.fahrenheit=it==1;m.save()}
     Spacer(Modifier.height(8.dp))
     Seg(listOf("km/h","mph"),if(m.miles)1 else 0){m.miles=it==1;m.save()}
-    Section("Alerts")
-    Setting("Daily forecast","Today's high, low and rain chance for ${m.place.name}",m.daily){notify(3,it)}
+    Section("Alerts") {Sub(m.alerts.name)}
+    Setting("Daily forecast","Today's high, low and rain chance for ${m.alerts.name}",m.daily){notify(3,it)}
     if(m.daily){
         Sub("First refresh after this time · device time")
         Seg(listOf("6 AM","7 AM","8 AM","9 AM"),m.morning-6){m.morning=it+6;m.save()}
@@ -138,7 +154,7 @@ import androidx.compose.ui.semantics.Role
     }
     Setting("Precipitation","60% or higher in the next 3 hours",m.rain){notify(1,it)}
     Setting("Dust","Estimated level of 100 µg/m³ or more",m.dust){notify(2,it)}
-    Sub("The widget and alerts check your selected city about hourly. Delivery depends on Android. These are forecast reminders, not emergency warnings.")
+    Sub("The widget and alerts check their cities about hourly. Delivery depends on Android. These are forecast reminders, not emergency warnings.")
     Section("Sources and privacy")
     Sub("Saved cities stay on this device. Forecasts send coordinates to Open-Meteo. Radar requests map tiles around your city. Air quality from CAMS ENSEMBLE via Open-Meteo. City data by GeoNames.")
     Source("Open-Meteo","https://open-meteo.com/")

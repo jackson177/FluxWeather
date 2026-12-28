@@ -100,6 +100,8 @@ class Store(val context:Context) {
         List(a.length()){Place.read(a.getJSONObject(it))}
     }.getOrNull().orEmpty().ifEmpty { listOf(baghdad) }
     fun current()=places().firstOrNull { it.key==prefs.getString("current","") }?:places().first()
+    fun home()=places().firstOrNull { it.key==prefs.getString("home",null) }?:current()
+    fun alerts()=places().firstOrNull { it.key==prefs.getString("alerts",null) }?:home()
     fun cached(p:Place)=runCatching {parseWeather(JSONObject(prefs.getString(p.key,null)!!))}.getOrNull()
     fun refresh(p:Place):Weather {
         val raw=fetchWeather(p)
@@ -111,3 +113,20 @@ class Store(val context:Context) {
 
 fun dailyDue(now:LocalDateTime,hour:Int,last:String?) =
     now.hour>=hour && now.toLocalDate().toString()!=last
+
+fun outlook(hours:List<Hour>,fahrenheit:Boolean,miles:Boolean):String {
+    val next=hours.take(4)
+    if(next.isEmpty())return "Hourly outlook unavailable"
+    val end=next.last()
+    val clock=DateTimeFormatter.ofPattern("h a",Locale.US)
+    val peak=next.filter{it.rain>=0}.maxByOrNull{it.rain}
+    val wind=next.maxBy{it.wind}
+    val rain=when{
+        peak==null -> "Precipitation data unavailable"
+        peak.rain>=50 -> "${peak.rain}% precipitation at ${peak.time.format(clock)}"
+        next.any{it.rain<0} -> "Partial precipitation forecast"
+        else -> "Peak precipitation chance ${peak.rain}%"
+    }
+    val breeze=if(wind.wind>=30)" · Wind up to ${speed(wind.wind,miles)}" else ""
+    return "${label(end.code)} and ${degree(end.temp,fahrenheit)} by ${end.time.format(clock)} · $rain$breeze"
+}
