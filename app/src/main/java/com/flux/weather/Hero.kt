@@ -33,39 +33,39 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 
-fun conditionIcon(code:Int,night:Boolean)=when(code){
-    0,1 -> if(!night) R.drawable.wx_clear_day else if(code==0) R.drawable.wx_clear_night else R.drawable.wx_mostly_clear_night
-    2 -> if(night)R.drawable.wx_partly_cloudy_night else R.drawable.wx_partly_cloudy_day
-    45,48->R.drawable.wx_haze_fog
-    in 51..55->R.drawable.wx_drizzle
-    56,57,66,67->R.drawable.wx_wintry_mix
-    65,82->R.drawable.wx_heavy_rain
-    in 61..64,80,81->R.drawable.wx_rain_showers
-    in 71..77,85,86->R.drawable.wx_heavy_snow
-    in 95..99->R.drawable.wx_thunderstorms
-    else->R.drawable.wx_cloudy
-}
-@Composable fun Sky(code:Int,night:Boolean=false,sz:Int=38){
-    if(code<0){Heavy("—");return}
-    val fallback=conditionIcon(code,night)
-    val resources=LocalContext.current.resources
-    val name=when(code){
+internal fun hylaIcon(code:Int,night:Boolean):String {
+    val sky=if(night)"night" else "day"
+    return when(code){
+        0 -> "clear_$sky"
+        1 -> if(night)"mostly_clear_night" else "clear_day"
+        2 -> "partly_cloudy_$sky"
+        45,48 -> "haze_fog"
+        in 51..55 -> "drizzle"
+        56,57,66,67 -> "mixed_rain_hail_sleet"
+        65,82 -> "heavy_rain"
+        61,63,81 -> "rain_showers"
+        80 -> "scattered_rain_showers_$sky"
         71,77 -> "flurries"
         73 -> "snow_showers"
-        85 -> if(night)"scattered_snow_showers_night" else "scattered_snow_showers_day"
-        80 -> if(night)"scattered_rain_showers_night" else "scattered_rain_showers_day"
-        else -> resources.getResourceEntryName(fallback).removePrefix("wx_")
+        75,86 -> "heavy_snow"
+        85 -> "scattered_snow_showers_$sky"
+        in 95..99 -> "thunderstorms"
+        else -> "cloudy"
     }
+}
+
+@Composable fun Sky(code:Int,night:Boolean=false,sz:Int=38){
+    if(code<0){Heavy("—");return}
     val palette=if(cs.surface.luminance()<.5f)"dark" else "light"
+    val name=hylaIcon(code,night)
     val context=LocalContext.current
     val request=remember(context,name,palette){
         coil.request.ImageRequest.Builder(context)
-            .data("https://gitlab.com/bignutty/google-weather-icons/-/raw/dee79dac2ec100229000c752457c041325ff7ed8/icons/weather/v2/$palette/$name.svg")
+            .data("file:///android_asset/hyla/$palette/$name.svg")
             .decoderFactory(coil.decode.SvgDecoder.Factory())
             .size(256).build()
     }
-    val local=painterResource(fallback)
-    coil.compose.AsyncImage(request,label(code),Modifier.size(sz.dp),placeholder=local,error=local)
+    coil.compose.AsyncImage(request,label(code),Modifier.size(sz.dp))
 }
 private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     0 -> if(night)R.drawable.frog24 to .48f else R.drawable.frog1 to .30f
@@ -201,7 +201,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     val motion=animations.current
     val entered=remember{MutableTransitionState(false).apply{targetState=true}}
     AnimatedVisibility(entered,enter=if(motion)fadeIn()+expandVertically() else EnterTransition.None){
-        Column(Modifier.fillMaxWidth().padding(top=11.dp).clip(tile).background(cs.secondaryContainer).springTap{
+        Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(tile).background(cs.secondaryContainer).springTap{
             m.sheet="${m.place.name} · ${label(w.code)}\nSunrise ${clock(d.sunrise)}   Sunset ${clock(d.sunset)}\n$note\nWind ${m.wind(w.wind)} ${direction(w.bearing)}\nHumidity ${w.humidity}%"
         }.padding(15.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){

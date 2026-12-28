@@ -188,7 +188,10 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                                 scaleY=scaleX
                             }
                         }.verticalScroll(scrolls[tab]).padding(horizontal=15.dp)){
-                            if(tab==0)Hero(m)
+                            if(tab==0){
+                                m.data?.let{AtAGlance(m,it)}
+                                Hero(m)
+                            }
                             val w=m.data
                             if(tab<2 && m.error){
                                 Text(if(w==null)"Couldn’t load ${m.place.name}. Check your connection or choose a city." else "Offline · showing saved weather",color=cs.error)

@@ -35,7 +35,7 @@ try:
         print("Checking selected city",city,labels)
         assert any(t.startswith(city+" · ") for t in labels)
     verify_city("Baghdad")
-    y=int(height*.28)
+    y=int(height*.53)
     adb("shell","input","swipe",int(width*.68),y,int(width*.12),y,420)
     time.sleep(1)
     verify_city("Baghdad")

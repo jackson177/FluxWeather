@@ -11,8 +11,8 @@ android {
         applicationId = "com.flux.weather"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -43,3 +43,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+val importHyla by tasks.registering(Exec::class) {
+    inputs.file("import_hyla.py")
+    outputs.dir("src/main/assets/hyla")
+    commandLine("python3", "import_hyla.py")
+}
+tasks.named("preBuild") { dependsOn(importHyla) }

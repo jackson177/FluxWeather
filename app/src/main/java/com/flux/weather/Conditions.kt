@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.*
 
 fun chance(n:Int)=if(n<0)"—" else "$n%"
 @Composable fun Today(m:Model,w:Weather){
-    AtAGlance(m,w)
     var mode by rememberSaveable{mutableIntStateOf(0)}
     Section("Next 24 hours"){TextButton({m.request=1}){Text("10 days  ›")}}
     Seg(listOf("Temperature","Rain","Wind"),mode){mode=it}

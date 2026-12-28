@@ -156,7 +156,7 @@ import androidx.compose.ui.semantics.Role
     Setting("Dust","Estimated level of 100 µg/m³ or more",m.dust){notify(2,it)}
     Sub("The widget and alerts check their cities about hourly. Delivery depends on Android. These are forecast reminders, not emergency warnings.")
     Section("Sources and privacy")
-    Sub("Saved cities stay on this device. Forecasts send coordinates to Open-Meteo. Radar requests tiles for the visible area. Weather icons load from GitLab by condition and theme. Air quality from CAMS ENSEMBLE via Open-Meteo. City data by GeoNames.")
+    Sub("Saved cities stay on this device. Forecasts send coordinates to Open-Meteo. Radar requests tiles for the visible area. Hyla icons are stored in the app. Air quality from CAMS ENSEMBLE via Open-Meteo. City data by GeoNames.")
     Source("Open-Meteo","https://open-meteo.com/")
     Source("GeoNames","https://www.geonames.org/")
     Source("Weather artwork","https://gitlab.com/bignutty/google-weather-icons")
