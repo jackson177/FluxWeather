@@ -174,7 +174,7 @@ private fun samples(points:List<World>,w:Weather)=points.mapIndexed{n,p->
 }
 
 private val rainColors=listOf(0xff88ddee,0xff00a3e0,0xff0077aa,0xff005588,0xffffee00,0xffffaa00,0xffff4400,0xffc10000,0xffffaaff,0xffff77ff).map{Color(it)}
-private val layers=listOf("Rain","Temp","Clouds","Wind")
+private val layers=listOf("Radar","Temp","Clouds","Wind")
 private fun timeLabel(seconds:Long,zone:ZoneId)=Instant.ofEpochSecond(seconds).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
 private fun formatNumber(n:Double)=String.format(Locale.US,"%.1f",n)
 private fun scaleText(c:Camera,miles:Boolean):String{
@@ -192,6 +192,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             val tone=when(layer){
                 1->lerp(Color(0xff16578a),Color(0xffb33412),((value.temp+10)/55).toFloat().coerceIn(0f,1f))
                 2->lerp(Color(0xff056798),Color(0xff34374b),value.clouds/100f)
+                4->lerp(Color(0xff365875),Color(0xff0049cf),value.chance.coerceAtLeast(0)/100f)
                 else->lerp(Color(0xff006453),Color(0xff88374b),(value.wind/60).toFloat().coerceIn(0f,1f))
             }
             val color by animateColorAsState(tone,tween(if(motion)280 else 0),label="Forecast layer")
@@ -199,7 +200,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 Row(Modifier.background(color,capsule).border(1.dp,Color.White,capsule).padding(horizontal=7.dp,vertical=5.dp),
                     verticalAlignment=Alignment.CenterVertically){
                     if(layer==3)Icon(Icons.Default.Navigation,null,Modifier.size(14.dp).rotate(value.bearing+180f),Color.White)
-                    Heavy(when(layer){1->m.temp(value.temp);2->chance(value.clouds);else->m.wind(value.wind).substringBefore(" ")},14,color=Color.White)
+                    Heavy(when(layer){1->m.temp(value.temp);2->chance(value.clouds);4->chance(value.chance);else->m.wind(value.wind).substringBefore(" ")},14,color=Color.White)
                 }
             }
         }
@@ -347,12 +348,18 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     }
     val panel:@Composable ()->Unit={
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Heavy(m.place.name,21,Modifier.weight(1f))
+            Heavy(m.place.name,20,Modifier.weight(1f),lines=2)
             IconButton({playing=false;refresh++}){Icon(Icons.Default.Refresh,"Refresh weather layers")}
             IconButton({camera=Camera(home,8.0);pin=home;playing=false;hour=0}){Icon(Icons.Default.MyLocation,"Recenter")}
             IconButton({expanded=!expanded}){Icon(if(expanded)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(expanded)"Close large map" else "Expand map")}
         }
-        Seg(layers,layer){playing=false;layer=it}
+        Seg(layers,if(layer==4)0 else layer){playing=false;layer=it}
+        if(layer==0 || layer==4){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                TextButton({playing=false;layer=0}){Text(if(rain)"✓ Radar history" else "Radar history")}
+                TextButton({playing=false;layer=4}){Text(if(!rain)"✓ Rain chance" else "Rain chance")}
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(32.dp)).background(cs.surfaceContainerHigh)){
             Box(Modifier.fillMaxSize().then(gestures).semantics{contentDescription="Map · Tap for local forecast"}){
@@ -377,10 +384,19 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                     }
                 }
             }
+            if(pin!=home){
+                val h=detail?.hours?.getOrNull(hour)
+                val note=when{
+                    detailError->"Point forecast unavailable"
+                    h==null->"Loading point…"
+                    else->"Pin · ${timeLabel(h.time,zone)} · ${m.temp(h.temp)} · ${chance(h.chance)} rain"
+                }
+                Heavy(note,13,Modifier.align(Alignment.TopCenter).padding(top=8.dp).background(cs.primary,capsule).padding(horizontal=10.dp,vertical=6.dp),cs.onPrimary)
+            }
             val stamp=instant?.let{timeLabel(it,zone)}?:"—"
             val badge=if(rain)"Radar" else "Forecast"
-            Heavy("$badge  $stamp",14,Modifier.padding(10.dp).background(cs.surface.copy(.94f),capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onSurface)
-            Column(Modifier.align(Alignment.CenterEnd).padding(end=6.dp).background(cs.surface.copy(.94f),capsule)){
+            if(pin==home)Heavy("$badge  $stamp",14,Modifier.padding(10.dp).background(cs.surface.copy(.94f),capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onSurface)
+            if(rain)Column(Modifier.align(Alignment.CenterEnd).padding(end=6.dp).background(cs.surface.copy(.94f),capsule)){
                 IconButton({camera=camera.magnify(2f,0f,0f);playing=false},enabled=camera.zoom<12){Icon(Icons.Default.Add,"Zoom in")}
                 IconButton({camera=camera.magnify(.5f,0f,0f);playing=false},enabled=camera.zoom>3){Icon(Icons.Default.Remove,"Zoom out")}
             }
@@ -413,6 +429,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 valueRange=0f..max(1,frameCount-1).toFloat(),steps=max(0,frameCount-2))
             TextButton({playing=false;seek(if(rain)max(0,frameCount-1) else 0)},enabled=frameCount>0){Text(if(rain)"Latest" else "Now")}
         }
+        if(pin!=home && instant!=null)Sub((if(rain)"Radar" else "Map forecast")+" · "+timeLabel(instant,zone))
         if(rain){
             Row(Modifier.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                 Sub("Light")
@@ -420,14 +437,19 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 Sub("Heavy")
             }
             Sub("RainViewer · Past radar · ${zone.id}")
+            if(coverage==false || scanError)TextButton({playing=false;layer=4}){Text("Show rain chance instead")}
             Sub("Shaded areas lack coverage. Zooming closer enlarges the radar pixels.")
             Row(verticalAlignment=Alignment.CenterVertically){
                 Heavy("Opacity ${(opacity*100).roundToInt()}%",14)
                 Slider(opacity,{opacity=it},Modifier.weight(1f).padding(start=12.dp),valueRange=.15f..1f)
             }
         }else{
-            val units=when(layer){1->if(m.fahrenheit)"°F" else "°C";2->"cloud cover %";else->if(m.miles)"mph" else "km/h"}
-            Sub("12h forecast · $units · ${zone.id}")
+            val units=when(layer){1->if(m.fahrenheit)"°F" else "°C";2->"cloud cover %";4->"rain chance %";else->if(m.miles)"mph" else "km/h"}
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Sub("12h forecast · $units · ${zone.id}",Modifier.weight(1f))
+                IconButton({camera=camera.magnify(.5f,0f,0f);playing=false},enabled=camera.zoom>3){Icon(Icons.Default.Remove,"Zoom out")}
+                IconButton({camera=camera.magnify(2f,0f,0f);playing=false},enabled=camera.zoom<12){Icon(Icons.Default.Add,"Zoom in")}
+            }
             Sub("Nine model estimates around the map center.")
         }
         Sub("Tap to inspect a point · Pinch to zoom")

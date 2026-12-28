@@ -16,6 +16,8 @@ adb("shell","cmd","uimode","night","yes")
 adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity","--ez","demo","true")
 time.sleep(4)
 try:
+    import struct
+    width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
     for tab, check in [("Today","Next 24 hours"),("Forecast","Daily"),("Radar","Clouds"),("Menu","Saved cities")]:
         if tab!="Today": tap(tab)
         (out/(tab+".png")).write_bytes(adb("exec-out","screencap","-p"))
@@ -29,8 +31,10 @@ try:
             assert any("Wind" == n.get("text","") for n in dump().iter())
             tap("Clouds")
             (out/"clouds.png").write_bytes(adb("exec-out","screencap","-p"))
-    import struct
-    width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
+            adb("shell","input","tap",int(width*.37),int(height*.52))
+            time.sleep(1)
+            assert any(n.get("text","").startswith("Pin ·") for n in dump().iter())
+            (out/"pin.png").write_bytes(adb("exec-out","screencap","-p"))
     if not any(n.get("text")=="Light" for n in dump().iter()):
         adb("shell","input","swipe",width//2,int(height*.74),width//2,int(height*.41),650)
         time.sleep(1)
@@ -64,5 +68,18 @@ try:
         time.sleep(.8)
     assert "Sunrise" in labels and "Sunset" in labels, labels
     (out/"conditions.png").write_bytes(adb("exec-out","screencap","-p"))
+    # Capture production map behavior separately. External data availability varies.
+    adb("shell","am","force-stop","com.flux.weather.debug")
+    adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity")
+    time.sleep(6)
+    if any(n.get("text")=="Not now" for n in dump().iter()): tap("Not now")
+    tap("Radar")
+    time.sleep(9)
+    (out/"live-radar.png").write_bytes(adb("exec-out","screencap","-p"))
+    print("Live radar",[n.get("text") for n in dump().iter() if n.get("text")])
+    if any(n.get("text")=="Rain chance" for n in dump().iter()):
+        tap("Rain chance")
+        time.sleep(6)
+        (out/"live-chance.png").write_bytes(adb("exec-out","screencap","-p"))
 finally:
     (out/"crashes.txt").write_bytes(adb("logcat","-b","crash","-d"))
