@@ -3,6 +3,13 @@ import org.junit.Test
 import org.junit.Assert.*
 import org.json.JSONObject
 class WeatherTest {
+    @Test fun interpolatedWeatherMatchesModelPoints(){
+        val field=FloatArray(25){it.toFloat()}
+        assertEquals(0f,interpolate(field,0f,0f),.001f)
+        assertEquals(24f,interpolate(field,1f,1f),.001f)
+        assertEquals(12f,interpolate(field,.5f,.5f),.001f)
+        assertEquals(3f,interpolate(field,.125f,.125f),.001f)
+    }
     @Test fun hylaDayAndNight(){
         assertEquals("clear_night",hylaIcon(0,true))
         assertEquals("partly_cloudy_day",hylaIcon(2,false))

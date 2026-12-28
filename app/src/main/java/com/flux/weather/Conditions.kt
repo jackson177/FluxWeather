@@ -118,7 +118,7 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
     w.days.forEachIndexed{i,d->
         Column(Modifier.fillMaxWidth().padding(bottom=4.dp).clip(RoundedCornerShape(if(i==0)24.dp else 6.dp,if(i==0)24.dp else 6.dp,
             if(i==w.days.lastIndex)24.dp else 6.dp,if(i==w.days.lastIndex)24.dp else 6.dp)).background(cs.surfaceContainer)
-            .springTap{expanded=if(expanded==i)-1 else i}.then(if(motion)Modifier.animateContentSize(spring(.83f,480f)) else Modifier).padding(12.dp)){
+            .springTap{expanded=if(expanded==i)-1 else i}.then(if(motion)Modifier.animateContentSize(tween(220)) else Modifier).padding(12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.width(64.dp)){Heavy(if(i==0&&d.date==LocalDate.now(w.zone))"Today" else d.date.format(DateTimeFormatter.ofPattern("EEE")),15);Sub(d.date.format(DateTimeFormatter.ofPattern("MMM d")))}
                 Sky(d.code,false,34)

@@ -61,7 +61,7 @@ private fun PagerState.position() = currentPage + currentPageOffsetFraction
                 val density=LocalDensity.current
                 var slot by remember{mutableFloatStateOf(0f)}
                 val filled by remember(pager,i){derivedStateOf{coversTab(pager.position(),i,slot)}}
-                val scale by animateFloatAsState(if(filled)1.06f else 1f,if(animations.current)spring(.75f,550f) else snap(),label="tab")
+                val scale by animateFloatAsState(if(filled)1.06f else 1f,if(animations.current)tween(150) else snap(),label="tab")
                 Column(Modifier.weight(1f).onSizeChanged{slot=it.width/density.density}
                     .selectable(pager.settledPage==i,role=Role.Tab,interactionSource=remember{MutableInteractionSource()},indication=null){select(i)},
                     horizontalAlignment=Alignment.CenterHorizontally){
@@ -83,7 +83,7 @@ private fun PagerState.position() = currentPage + currentPageOffsetFraction
     }
 }
 @Composable fun RadarGlyph(mod:Modifier,tint:Color,filled:Boolean){
-    val angle by animateFloatAsState(if(filled)0f else -55f,if(animations.current)spring(.7f,320f) else snap(),label="Sweep")
+    val angle by animateFloatAsState(if(filled)0f else -55f,if(animations.current)tween(190) else snap(),label="Sweep")
     val bg=cs.secondaryContainer
     Canvas(mod){
         val u=size.width/24

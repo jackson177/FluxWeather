@@ -150,8 +150,8 @@ private fun history():List<Scan>{
     val list=getJson("https://api.rainviewer.com/public/weather-maps.json").getJSONObject("radar").getJSONArray("past")
     return List(list.length()){list.getJSONObject(it).let{Scan(it.getLong("time"),it.getString("path"))}}.sortedBy{it.time}.also{require(it.isNotEmpty())}
 }
-private data class Reading(val time:Long,val temp:Double,val clouds:Int,val wind:Double,val bearing:Int,val chance:Int,val mm:Double,val humidity:Int,val code:Int,val night:Boolean)
-private data class Site(val point:World,val hours:List<Reading>)
+internal data class Reading(val time:Long,val temp:Double,val clouds:Int,val wind:Double,val bearing:Int,val chance:Int,val mm:Double,val humidity:Int,val code:Int,val night:Boolean)
+internal data class Site(val point:World,val hours:List<Reading>)
 private fun pointForecast(points:List<World>):List<Site>{
     val query="latitude="+points.joinToString(","){it.lat.toString()}+"&longitude="+points.joinToString(","){it.lon.toString()}
     val fields="temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation_probability,precipitation,relative_humidity_2m,weather_code,is_day"
@@ -169,7 +169,7 @@ private fun pointForecast(points:List<World>):List<Site>{
 }
 private fun samples(points:List<World>,w:Weather)=points.mapIndexed{n,p->
     Site(p,w.upcoming().take(12).mapIndexed{i,h->
-        Reading(h.time.atZone(w.zone).toEpochSecond(),h.temp+n-3,(i*7+n*9)%100,h.wind+n,310,h.rain,0.0,w.humidity,h.code,!h.daylight)
+        Reading(h.time.atZone(w.zone).toEpochSecond(),h.temp+(n%5-2)*1.8+(n/5-2)*2.2,(i*7+n*4)%100,h.wind+n,270+n*4,(i*7+n*4)%100,0.0,w.humidity,h.code,!h.daylight)
     })
 }
 
@@ -180,31 +180,6 @@ private fun formatNumber(n:Double)=String.format(Locale.US,"%.1f",n)
 private fun scaleText(c:Camera,miles:Boolean):String{
     val km=40075*cos(Math.toRadians(c.focus.lat))*c.span/5
     return if(miles)formatNumber(km*.621371)+" mi" else formatNumber(km)+" km"
-}
-
-@Composable private fun ForecastDots(camera:Camera,sites:List<Site>,hour:Int,layer:Int,m:Model){
-    val motion=animations.current
-    BoxWithConstraints(Modifier.fillMaxSize()){
-        val side=maxWidth
-        for(site in sites){
-            val delta=camera.project(site.point)
-            val value=site.hours.getOrNull(hour)?:continue
-            val tone=when(layer){
-                1->lerp(Color(0xff16578a),Color(0xffb33412),((value.temp+10)/55).toFloat().coerceIn(0f,1f))
-                2->lerp(Color(0xff056798),Color(0xff34374b),value.clouds/100f)
-                4->lerp(Color(0xff365875),Color(0xff0049cf),value.chance.coerceAtLeast(0)/100f)
-                else->lerp(Color(0xff006453),Color(0xff88374b),(value.wind/60).toFloat().coerceIn(0f,1f))
-            }
-            val color by animateColorAsState(tone,tween(if(motion)280 else 0),label="Forecast layer")
-            Box(Modifier.align(Alignment.Center).absoluteOffset(side*delta.x,side*delta.y)){
-                Row(Modifier.background(color,capsule).border(1.dp,Color.White,capsule).padding(horizontal=7.dp,vertical=5.dp),
-                    verticalAlignment=Alignment.CenterVertically){
-                    if(layer==3)Icon(Icons.Default.Navigation,null,Modifier.size(14.dp).rotate(value.bearing+180f),Color.White)
-                    Heavy(when(layer){1->m.temp(value.temp);2->chance(value.clouds);4->chance(value.chance);else->m.wind(value.wind).substringBefore(" ")},14,color=Color.White)
-                }
-            }
-        }
-    }
 }
 
 @Composable private fun PinDetails(m:Model,site:Site,hour:Int,zone:ZoneId,selected:Boolean,onHour:(Int)->Unit){
@@ -264,6 +239,10 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     var coverage by remember{mutableStateOf<Boolean?>(null)}
     var scanError by remember{mutableStateOf(false)}
     var forecastError by remember{mutableStateOf(false)}
+    var labels by rememberSaveable{mutableStateOf(true)}
+    var intensity by rememberSaveable{mutableFloatStateOf(.94f)}
+    var sampledAt by remember{mutableStateOf(camera)}
+    var loading by remember{mutableStateOf(false)}
     var points by remember{mutableStateOf<List<Site>>(emptyList())}
     var detail by remember{mutableStateOf<Site?>(null)}
     var detailError by remember{mutableStateOf(false)}
@@ -291,15 +270,19 @@ private fun scaleText(c:Camera,miles:Boolean):String{
         }
     }
     LaunchedEffect(camera,rain,refresh){
-        points=emptyList()
         forecastError=false
+        loading=false
         if(rain)return@LaunchedEffect
-        delay(420)
-        val coords=List(9){camera.point((it%3-1)*.31f,(it/3-1)*.30f)}
+        val view=camera
+        loading=true
+        delay(430)
+        val coords=List(GRID*GRID){view.point((it%GRID)/4f-.5f,(it/GRID)/4f-.5f)}
         try{
             points=if(m.sample)samples(coords,requireNotNull(m.data)) else withContext(Dispatchers.IO){pointForecast(coords)}
+            sampledAt=view
         }catch(e:CancellationException){throw e}
-        catch(_:Exception){forecastError=true;playing=false}
+        catch(_:Exception){forecastError=true;playing=false;points=emptyList()}
+        finally{if(isActive)loading=false}
     }
     LaunchedEffect(pin,refresh){
         detail=null
@@ -367,16 +350,25 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 if(rain && scan!=null){
                     Tiles(camera,"coverage",.38f,refresh){_,covered->coverage=covered}
                     Tiles(camera,scan.path,opacity,refresh){ok,_->rainReady=ok}
-                }else if(!rain)ForecastDots(camera,points,hour,layer,m)
+                }else if(!rain){
+                    val offset=camera.project(sampledAt.focus)
+                    val scale=(sampledAt.span/camera.span).toFloat()
+                    if(scale in .35f..3f)Box(Modifier.fillMaxSize().graphicsLayer{
+                        translationX=offset.x*size.width
+                        translationY=offset.y*size.height
+                        scaleX=scale
+                        scaleY=scale
+                    }){
+                        key(layer){WeatherField(points,hour,layer,m,labels,intensity)}
+                    }
+                }
                 val accent=cs.primary
                 val ink=cs.onPrimary
                 Canvas(Modifier.fillMaxSize()){
                     val city=center+camera.project(home)*size.width
                     val target=center+camera.project(pin)*size.width
-                    if(pin!=home || rain){
-                        drawCircle(Color.White,7.dp.toPx(),city)
-                        drawCircle(Color(0xff1463cc),5.dp.toPx(),city)
-                    }
+                    drawCircle(Color.White,7.dp.toPx(),city)
+                    drawCircle(Color(0xff1463cc),5.dp.toPx(),city)
                     if(pin!=home){
                         drawCircle(accent,12.dp.toPx(),target)
                         drawCircle(ink,7.dp.toPx(),target)
@@ -389,7 +381,11 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 val note=when{
                     detailError->"Point forecast unavailable"
                     h==null->"Loading point…"
-                    else->"Pin · ${timeLabel(h.time,zone)} · ${m.temp(h.temp)} · ${chance(h.chance)} rain"
+                    else->"Pin · ${timeLabel(h.time,zone)} · "+when(layer){
+                        2->"${h.clouds}% cloud"
+                        3->"${m.wind(h.wind)} ${direction(h.bearing)}"
+                        else->"${m.temp(h.temp)} · ${chance(h.chance)} rain"
+                    }
                 }
                 Heavy(note,13,Modifier.align(Alignment.TopCenter).padding(top=8.dp).background(cs.primary,capsule).padding(horizontal=10.dp,vertical=6.dp),cs.onPrimary)
             }
@@ -410,6 +406,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             }
             if(basemap==null || (rain && scan!=null && rainReady==null) || (!rain && points.isEmpty() && !forecastError))
                 CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp))
+            if(!rain && loading && points.isNotEmpty())LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).fillMaxWidth())
             val error=when{
                 m.sample && rain->"Sample mode · No radar history"
                 rain && scanError->"Radar update failed"
@@ -450,7 +447,19 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 IconButton({camera=camera.magnify(.5f,0f,0f);playing=false},enabled=camera.zoom>3){Icon(Icons.Default.Remove,"Zoom out")}
                 IconButton({camera=camera.magnify(2f,0f,0f);playing=false},enabled=camera.zoom<12){Icon(Icons.Default.Add,"Zoom in")}
             }
-            Sub("Nine model estimates around the map center.")
+            ForecastScale(layer,m)
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Default.Layers,"Layer opacity")
+                Slider(intensity,{intensity=it},Modifier.weight(1f).padding(horizontal=8.dp),valueRange=.15f..1f)
+                TextButton({labels=!labels}){Text(if(labels)"Hide values" else "Show values")}
+            }
+            Sub(when(layer){
+                1->"Temperature shading · Lines every "+(if(m.fahrenheit)"3.6°F" else "2°C")
+                2->"Brighter areas have more cloud cover."
+                3->"Arrows show where the wind is blowing."
+                else->"Shading shows precipitation probability."
+            })
+            Sub("Illustrated forecast from 25 model points · Tap for local values.")
         }
         Sub("Tap to inspect a point · Pinch to zoom")
         detail?.let{site->PinDetails(m,site,hour,zone,pin==home){hour=it;playing=false}}

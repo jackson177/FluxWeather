@@ -79,32 +79,34 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     else -> if(night)R.drawable.frog285 to .49f else R.drawable.frog113 to .27f
 }
 
-@Composable private fun CityCard(m:Model,p:Place?,distance:Float,width:Dp,action:()->Unit){
+@Composable private fun CityCard(m:Model,p:Place?,distance:()->Float,width:Dp,action:()->Unit){
     val w=p?.let{m.preview(it)}
     val selected=p?.key==m.place.key
     val night=w?.night==true
     val text=cs.onPrimaryContainer
     val (art,focus)=scene(w?.code?:2,night)
-    val alpha=(1f-abs(distance)*1.6f).coerceIn(0f,1f)
     val bg=listOf(cs.primaryContainer,cs.secondaryContainer)
     val act=if(p==null)"Add city" else if(selected)"Selected city" else "Use city"
     val icon=if(p==null)Icons.Default.Add else if(selected)Icons.Default.Check else Icons.Default.ArrowForward
     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
-        .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.springTap(action)){
+        .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.clickable(onClick=action)){
         val full=width
         val h=minOf(132.dp,with(LocalDensity.current){320.toDp()}.coerceAtLeast(108.dp))
         val bitmap=ImageBitmap.imageResource(art)
         val panorama=h*(bitmap.width.toFloat()/bitmap.height)
-        val shift=(maxWidth*(.71f-.21f*abs(distance).coerceAtMost(1f))-panorama*focus).coerceIn(minOf(0.dp,maxWidth-panorama),0.dp)
+        val cardWidth=maxWidth
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h).wrapContentSize(Alignment.TopStart,unbounded=true)){
-            Image(bitmap,null,Modifier.absoluteOffset(x=shift).size(panorama,h),contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
+            Image(bitmap,null,Modifier.size(panorama,h).graphicsLayer{
+                val focusX=cardWidth*.71f-(cardWidth*.71f-29.dp)*distance().coerceIn(0f,1f)
+                translationX=(focusX-panorama*focus).coerceIn(minOf(0.dp,cardWidth-panorama),0.dp).toPx()
+            },contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
         }
         if(p==null){
             Box(Modifier.matchParentSize().background(ink.copy(.42f)),contentAlignment=Alignment.Center){
                 Icon(icon, null,Modifier.size(40.dp).background(Color.White,capsule).padding(7.dp),ink)
             }
         }else{
-            Box(Modifier.matchParentSize().graphicsLayer{this.alpha=alpha}.wrapContentSize(Alignment.TopStart,unbounded=true)){
+            Box(Modifier.matchParentSize().graphicsLayer{alpha=(1f-abs(distance())).coerceIn(0f,1f)}.wrapContentSize(Alignment.TopStart,unbounded=true)){
                 Box(Modifier.size(full,222.dp)){
                     Row(Modifier.padding(14.dp).background(cs.primaryContainer.copy(.94f),capsule).padding(horizontal=11.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
                         Icon(icon,null,Modifier.size(17.dp),text)
@@ -113,7 +115,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                     if(w!=null){
                         Box(Modifier.align(Alignment.TopEnd).padding(11.dp)){Sky(w.code,night,62)}
                         Column(Modifier.padding(start=17.dp,top=54.dp)){
-                            Heavy(m.temp(w.temp),50,Modifier.background(cs.primaryContainer.copy(.90f),tile).padding(horizontal=6.dp),text)
+                            Heavy(m.temp(w.temp),54,color=text)
                             Heavy(label(w.code),15,Modifier.background(cs.primaryContainer.copy(.96f),capsule).padding(horizontal=10.dp,vertical=5.dp),text)
                         }
                         val day=w.days.first()
@@ -130,51 +132,48 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     val n=cities.size
     val motion=animations.current
     val tick=haptics.current
-    val scope=rememberCoroutineScope()
-    key(cities){
-        var position by remember{mutableFloatStateOf(cities.indexOf(m.place).coerceAtLeast(0).toFloat())}
+    key(cities.map{it.key}){
+        val scope=rememberCoroutineScope()
+        var position by remember{mutableFloatStateOf(cities.indexOfFirst{it.key==m.place.key}.coerceAtLeast(0).toFloat())}
         var job by remember{mutableStateOf<Job?>(null)}
-        val current=position.roundToInt()
-        fun city(i:Int)=cities[i.coerceIn(cities.indices)]
-        val center=city(current)
-        LaunchedEffect(m.place.key){
-            if(job?.isActive!=true && m.place.key!=city(position.roundToInt()).key){
-                job?.cancel()
-                position=cities.indexOf(m.place).coerceAtLeast(0).toFloat()
-            }
-        }
+        val nearest by remember{derivedStateOf{position.roundToInt()}}
         fun glide(target:Int){
             job?.cancel()
+            val start=position
+            val delta=abs(target-start)
+            if(delta<.0001f || !motion){position=target.toFloat();return}
             job=scope.launch{
-                if(motion)animate(position,target.toFloat(),animationSpec=spring(.91f,360f)){v,_->position=v.coerceIn(0f,n-1f)}
-                position=target.toFloat()
-                tick()
+                val ms=(145+175*delta.coerceAtMost(1f)).roundToInt()
+                animate(start,target.toFloat(),animationSpec=tween(ms,easing=CubicBezierEasing(.20f,.69f,.24f,1f))){v,_->position=v}
             }
+        }
+        LaunchedEffect(m.place.key){
+            val index=cities.indexOfFirst{it.key==m.place.key}
+            if(index>=0 && job?.isActive!=true && nearest!=index)glide(index)
         }
         BoxWithConstraints(Modifier.fillMaxWidth().height(222.dp).clipToBounds()){
             val gap=9.dp
-            val peek=58.dp
             val available=maxWidth
-            val active=available-gap-peek+if(n==16)(gap+peek)*(position-14f).coerceIn(0f,1f) else 0.dp
+            val active=available-gap-58.dp
             val stride=with(LocalDensity.current){(active+gap).toPx()}
             val rtl=if(LocalLayoutDirection.current==LayoutDirection.Rtl)-1 else 1
             val drag=rememberDraggableState{dx->position=(position-rtl*dx/stride).coerceIn(0f,n-1f)}
             Box(Modifier.fillMaxSize().draggable(drag,Orientation.Horizontal,enabled=n>1,
-                onDragStarted={job?.cancel()},onDragStopped={v->
-                    val bias=(v*rtl/stride*.18f).coerceIn(-.49f,.49f)
+                onDragStarted={job?.cancel()},onDragStopped={velocity->
+                    val bias=(velocity*rtl/stride*.16f).coerceIn(-.49f,.49f)
                     glide((position-bias).roundToInt().coerceIn(cities.indices))
                 })){
-                val first=floor(position).toInt()
-                for(i in first..first+2){
-                    val d=i-position
-                    if(i>n || (i==n && n>=16))continue
+                // Fixed-size neighbors slide on graphics layers without remeasuring text as the finger moves.
+                for(i in maxOf(0,nearest-2)..minOf(if(n<16)n else n-1,nearest+2)){
                     val p=cities.getOrNull(i)
-                    val cw=when{d<=0->active*(1+d);d<=1->active*(1-d)+peek*d;else->peek}
-                    val x=when{d<=0->0.dp;d<=1->(active+gap)*d;else->active+gap+(peek+gap)*(d-1)}
-                    if(cw>1.dp&&x<available)key(i,p?.key){
-                        if(p!=null)LaunchedEffect(p.key,m.place.key){delay(180);m.loadPreview(p)}
-                        Box(Modifier.offset(x=x).width(cw).fillMaxHeight()){
-                            CityCard(m,p,d,active){
+                    key(p?.key){
+                        if(p!=null)LaunchedEffect(p.key,m.place.key){delay(80);m.loadPreview(p)}
+                        val width=if(p==null)58.dp else if(n==16 && i==15)available else active
+                        Box(Modifier.width(width).fillMaxHeight().graphicsLayer{
+                            translationX=rtl*(i-position)*stride
+                        }){
+                            CityCard(m,p,{i-position},width){
+                                tick()
                                 if(p==null)m.sheet="places" else {
                                     glide(i)
                                     if(p!=m.place)m.choose(p) else if(m.error)m.refresh(true)
@@ -186,29 +185,78 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
             }
         }
         if(n>1){
-            Row(Modifier.fillMaxWidth().padding(top=9.dp),horizontalArrangement=Arrangement.Center){
-                cities.forEachIndexed{i,p->
-                    val dot by animateDpAsState(if(center==p)21.dp else 6.dp,if(motion)spring(.7f,420f) else snap(),label="Page")
-                    Box(Modifier.padding(horizontal=3.dp).size(dot,6.dp).background(if(center==p)cs.primary else muted.copy(.4f),capsule))
+            val selected=cs.primary
+            val other=muted.copy(.34f)
+            Canvas(Modifier.fillMaxWidth().padding(top=9.dp).height(6.dp)){
+                val pitch=12.dp.toPx()
+                val first=(size.width-(n-1)*pitch)/2
+                for(i in cities.indices){
+                    val x=first+pitch*i
+                    drawCircle(other,2.7.dp.toPx(),Offset(x,center.y))
                 }
+                val at=first+pitch*(if(layoutDirection==LayoutDirection.Rtl)n-1-position else position)
+                drawRoundRect(selected,Offset(at-7.dp.toPx(),0f),Size(14.dp.toPx(),size.height),CornerRadius(size.height/2))
             }
         }
     }
 }
+
 @Composable fun AtAGlance(m:Model,w:Weather){
-    val note=outlook(w.upcoming().drop(1),m.fahrenheit,m.miles)
+    val next=w.upcoming().drop(1).take(4)
+    val note=outlook(next,m.fahrenheit,m.miles)
     val d=w.days.first()
+    val color=cs.onSecondaryContainer
+    val accent=cs.primary
     val motion=animations.current
-    val entered=remember{MutableTransitionState(false).apply{targetState=true}}
-    AnimatedVisibility(entered,enter=if(motion)fadeIn()+expandVertically() else EnterTransition.None){
-        Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(tile).background(cs.secondaryContainer).springTap{
+    val temperatures=listOf(w.temp)+next.map{it.temp}
+    val low=temperatures.min()
+    val span=(temperatures.max()-low).coerceAtLeast(2.0)
+    Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(RoundedCornerShape(28.dp,28.dp,12.dp,28.dp))
+        .background(cs.secondaryContainer).clickable{
             m.sheet="${m.place.name} · ${label(w.code)}\nSunrise ${clock(d.sunrise)}   Sunset ${clock(d.sunset)}\n$note\nWind ${m.wind(w.wind)} ${direction(w.bearing)}\nHumidity ${w.humidity}%"
-        }.padding(15.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Heavy(m.place.name+" · "+m.temp(w.temp),18,Modifier.weight(1f),cs.onSecondaryContainer)
-                Heavy("Feels ${m.temp(w.feels)}",14,color=cs.onSecondaryContainer)
+        }.padding(horizontal=14.dp,vertical=12.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.size(40.dp),contentAlignment=Alignment.Center){
+                Canvas(Modifier.fillMaxSize()){
+                    val flower=Path()
+                    for(i in 0..120){
+                        val angle=i*PI/60
+                        val radius=size.width*(.45+.045*cos(10*angle))
+                        val x=center.x+(radius*cos(angle)).toFloat()
+                        val y=center.y+(radius*sin(angle)).toFloat()
+                        if(i==0)flower.moveTo(x,y) else flower.lineTo(x,y)
+                    }
+                    flower.close()
+                    drawPath(flower,accent)
+                }
+                Icon(Icons.Default.AutoAwesome,null,Modifier.size(21.dp),cs.onPrimary)
             }
-            Heavy(note,15,Modifier.padding(top=6.dp),cs.onSecondaryContainer,4)
+            Column(Modifier.weight(1f).padding(horizontal=9.dp)){
+                Heavy(m.place.name+" · "+m.temp(w.temp),18,color=color)
+                Heavy("Feels like "+m.temp(w.feels),13,color=color.copy(.85f))
+            }
+            if(next.isNotEmpty())Column(horizontalAlignment=Alignment.End){
+                Heavy("Next ${next.size}h",12,color=color)
+                Canvas(Modifier.width(80.dp).height(26.dp).padding(4.dp).semantics{
+                    contentDescription="Temperature trend "+temperatures.joinToString{m.temp(it)}
+                }){
+                    val pts=temperatures.mapIndexed{i,t->Offset(size.width*i/temperatures.lastIndex,
+                        size.height*(.85f-.75f*((t-low)/span).toFloat()))}
+                    val path=Path().apply{
+                        moveTo(pts[0].x,pts[0].y)
+                        pts.zipWithNext().forEach{(a,b)->
+                            val mid=(a.x+b.x)/2
+                            cubicTo(mid,a.y,mid,b.y,b.x,b.y)
+                        }
+                    }
+                    drawPath(path,color,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(),cap=StrokeCap.Round))
+                    drawCircle(color,3.6.dp.toPx(),pts.first())
+                    drawCircle(color,3.6.dp.toPx(),pts.last())
+                }
+            }
+        }
+        Crossfade(note,animationSpec=tween(if(motion)170 else 0),label="Forecast summary"){summary->
+            Heavy(summary,15,Modifier.padding(top=8.dp),color,4)
         }
     }
 }

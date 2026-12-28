@@ -7,7 +7,7 @@ def dump():
     adb("shell","uiautomator","dump","/sdcard/window.xml")
     return ET.fromstring(adb("exec-out","cat","/sdcard/window.xml"))
 def tap(name):
-    node = next(n for n in dump().iter() if n.get("text")==name)
+    node = next(n for n in dump().iter() if n.get("text")==name or n.get("content-desc")==name)
     x,y,a,b = map(int,re.findall(r"\d+",node.get("bounds")))
     adb("shell","input","tap",(x+a)//2,(y+b)//2)
     time.sleep(1)
@@ -18,6 +18,11 @@ time.sleep(4)
 try:
     import struct
     width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
+    tap("Profile")
+    assert any(n.get("text")=="Choose photo" for n in dump().iter())
+    (out/"profile.png").write_bytes(adb("exec-out","screencap","-p"))
+    adb("shell","input","keyevent","KEYCODE_BACK")
+    time.sleep(.6)
     for tab, check in [("Today","Next 24 hours"),("Forecast","Daily"),("Radar","Clouds"),("Menu","Saved cities")]:
         if tab!="Today": tap(tab)
         (out/(tab+".png")).write_bytes(adb("exec-out","screencap","-p"))
@@ -28,6 +33,7 @@ try:
             assert labels.index("Baghdad · 22°") < labels.index("22°")
         if tab=="Radar":
             tap("Wind")
+            (out/"wind.png").write_bytes(adb("exec-out","screencap","-p"))
             assert any("Wind" == n.get("text","") for n in dump().iter())
             tap("Clouds")
             (out/"clouds.png").write_bytes(adb("exec-out","screencap","-p"))

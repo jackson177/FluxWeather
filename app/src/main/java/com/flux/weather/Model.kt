@@ -6,6 +6,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import java.time.*
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.CachePolicy
+import coil.request.SuccessResult
+import java.io.File
+import androidx.core.graphics.drawable.toBitmap
 
 class Model(app:Application):AndroidViewModel(app) {
     val store=Store(app)
@@ -34,6 +40,44 @@ class Model(app:Application):AndroidViewModel(app) {
     var dust by mutableStateOf(prefs.getBoolean("dust",false))
     var sample by mutableStateOf(false)
     private var job:Job?=null
+    var photo by mutableStateOf(prefs.getString("avatar",null)?.let{File(app.filesDir,it)}?.takeIf{it.isFile})
+        private set
+    var photoBusy by mutableStateOf(false)
+        private set
+
+    fun changePhoto(uri:android.net.Uri?){
+        if(photoBusy)return
+        photoBusy=true
+        viewModelScope.launch{
+            try{
+                val old=photo
+                val saved=withContext(Dispatchers.IO){
+                    val context=store.context
+                    val next=uri?.let{
+                        val request=ImageRequest.Builder(context).data(it).size(512,512)
+                            .allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED)
+                            .diskCachePolicy(CachePolicy.DISABLED).build()
+                        val result=context.imageLoader.execute(request) as? SuccessResult?:kotlin.error("Photo unavailable")
+                        val bitmap=result.drawable.toBitmap()
+                        val file=File.createTempFile("avatar-", ".png",context.filesDir)
+                        try{
+                            file.outputStream().use{out->check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))}
+                        }catch(e:Exception){file.delete();throw e}
+                        file
+                    }
+                    if(!prefs.edit().putString("avatar",next?.name).commit()){
+                        next?.delete()
+                        kotlin.error("Photo not saved")
+                    }
+                    old?.delete()
+                    next
+                }
+                photo=saved
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){message="Couldn’t save that photo. Try another image."}
+            finally{photoBusy=false}
+        }
+    }
 
     fun temp(value:Double)=degree(value,fahrenheit)
     fun wind(value:Double)=speed(value,miles)

@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -33,6 +32,8 @@ import java.util.Locale
 import kotlin.math.*
 import kotlinx.coroutines.*
 
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import android.os.Build
 import android.os.Bundle
 import android.app.Activity
@@ -82,16 +83,14 @@ fun Modifier.springTap(action:()->Unit)=composed {
     val interaction=remember{MutableInteractionSource()}
     val tick=haptics.current
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(pressed&&animations.current).95f else 1f,spring(.55f,620f),label="Press")
+    val scale by animateFloatAsState(if(pressed&&animations.current).95f else 1f,tween(130,easing=FastOutSlowInEasing),label="Press")
     scale(scale).clickable(interaction,null,role=Role.Button,onClick={tick();action()})
 }
-val pop=FontFamily(Font(R.font.pop_bold,FontWeight.Bold))
-val dm=FontFamily(Font(R.font.dm_bold,FontWeight.Bold))
 @Composable fun Heavy(str:String,size:Int=16,modifier:Modifier=Modifier,color:Color=Color.Unspecified,lines:Int=1){
-    Text(str,modifier,color,fontSize=size.sp,lineHeight=(size*1.2).sp,fontFamily=if(size>=18)pop else dm,fontWeight=FontWeight.Bold,
+    Text(str,modifier,color,fontSize=size.sp,lineHeight=(size*1.2).sp,fontFamily=FontFamily.Default,fontWeight=FontWeight.Bold,
         letterSpacing=(-size*.035).sp,maxLines=lines,overflow=TextOverflow.Ellipsis)
 }
-@Composable fun Sub(str:String,modifier:Modifier=Modifier)=Text(str,modifier,color=muted,fontSize=13.sp,lineHeight=18.sp,fontFamily=dm,fontWeight=FontWeight.Bold)
+@Composable fun Sub(str:String,modifier:Modifier=Modifier)=Text(str,modifier,color=muted,fontSize=13.sp,lineHeight=18.sp,fontFamily=FontFamily.Default,fontWeight=FontWeight.Medium)
 @Composable fun Section(str:String,end:@Composable ()->Unit={}){
     Row(Modifier.fillMaxWidth().padding(start=3.dp,top=17.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
         Heavy(str,21,Modifier.weight(1f));end()
@@ -109,7 +108,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
             val active=index==i
             val bg by animateColorAsState(if(active)cs.primary else cs.surfaceContainerHigh,tween(if(animations.current)180 else 0),label="Segment")
             val radius by animateDpAsState(if(active)24.dp else 7.dp,
-                if(animations.current)spring(.8f,460f) else snap(),label="Selected corners")
+                if(animations.current)tween(180) else snap(),label="Selected corners")
             val start=if(i==0)24.dp else radius
             val end=if(i==items.lastIndex)24.dp else radius
             Box(Modifier.weight(1f).heightIn(min=43.dp).clip(RoundedCornerShape(start,end,end,start)).background(bg)
@@ -120,7 +119,31 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
     }
 }
 @Composable fun AppIcon(size:Int){
-    Image(painterResource(R.drawable.weather_fg),null,Modifier.size(size.dp).clip(CircleShape).background(Color.White).scale(1.8f))
+    Box(Modifier.size(size.dp).background(cs.primaryContainer,CircleShape).clip(CircleShape),contentAlignment=Alignment.Center){
+        Icon(painterResource(R.drawable.weather_mono),"Flux Weather",Modifier.fillMaxSize().scale(1.52f),tint=cs.onPrimaryContainer)
+    }
+}
+
+@Composable private fun Profile(m:Model,onPreferences:()->Unit){
+    var open by remember{mutableStateOf(false)}
+    val picker=rememberLauncherForActivityResult(PickVisualMedia()){uri->if(uri!=null)m.changePhoto(uri)}
+    Box{
+        Box(Modifier.size(46.dp).border(2.dp,cs.primary,CircleShape).padding(4.dp).clip(CircleShape)
+            .background(cs.primaryContainer).clickable{open=true},contentAlignment=Alignment.Center){
+            val photo=m.photo
+            if(m.photoBusy)CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp)
+            else if(photo==null)Icon(Icons.Filled.Person,"Profile",tint=cs.onPrimaryContainer)
+            else coil.compose.AsyncImage(photo,"Profile",Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        DropdownMenu(expanded=open,onDismissRequest={open=false},shape=tile){
+            DropdownMenuItem(text={Text(if(m.photo==null)"Choose photo" else "Change photo")},
+                leadingIcon={Icon(Icons.Default.AddPhotoAlternate,null)},enabled=!m.photoBusy,
+                onClick={open=false;picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))})
+            if(m.photo!=null)DropdownMenuItem(text={Text("Remove photo")},enabled=!m.photoBusy,
+                leadingIcon={Icon(Icons.Default.DeleteOutline,null)},onClick={open=false;m.changePhoto(null)})
+            DropdownMenuItem(text={Text("Preferences")},leadingIcon={Icon(Icons.Default.Tune,null)},onClick={open=false;onPreferences()})
+        }
+    }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Flux(m:Model){
@@ -146,7 +169,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
     val scope=rememberCoroutineScope()
     fun go(i:Int){
         scope.launch {
-            if(enabled)pager.animateScrollToPage(i,animationSpec=spring(.87f,420f))
+            if(enabled)pager.animateScrollToPage(i,animationSpec=tween(280))
             else pager.scrollToPage(i)
         }
     }
@@ -172,10 +195,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                         }
                         IconButton({m.sheet="places"},Modifier.background(cs.surfaceContainer,CircleShape)){Icon(Icons.Outlined.LocationOn,"Saved places")}
                         Spacer(Modifier.width(9.dp))
-                        Box(Modifier.size(43.dp).border(2.dp,cs.primary,CircleShape).padding(4.dp).clip(CircleShape)
-                            .background(cs.primaryContainer).springTap{go(3)},contentAlignment=Alignment.Center){
-                            Icon(Icons.Filled.Person,"Preferences",tint=cs.onPrimaryContainer)
-                        }
+                        Profile(m){go(3)}
                     }
                     if(m.sample)Sub("Preview · sample weather")
                     Box(Modifier.height(2.dp)){if(m.busy)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))}
