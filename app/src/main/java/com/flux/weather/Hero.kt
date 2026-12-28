@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -80,6 +79,21 @@ internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     else -> if(night)R.drawable.frog285 to .49f else R.drawable.frog113 to .27f
 }
 
+// Keep lossless panorama decoding off the swipe and layout paths.
+private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
+@Composable private fun panoramaImage(art:Int):ImageBitmap? {
+    val res = LocalContext.current.resources
+    return key(art) {
+        produceState<ImageBitmap?>(panoramas.get(art),art) {
+            if(value==null) value=withContext(Dispatchers.Default) {
+                android.graphics.BitmapFactory.decodeResource(res,art)?.asImageBitmap()?.also {
+                    panoramas.put(art,it)
+                }
+            }
+        }.value
+    }
+}
+
 @Composable private fun CityCard(m:Model,p:Place?,distance:()->Float,width:Dp,visibleWidth:()->Dp,action:()->Unit){
     val w=p?.let{m.preview(it)}
     val selected=p?.key==m.place.key
@@ -92,15 +106,26 @@ internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
         .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.clickable(onClick=action)){
         val full=width
-        val h=minOf(132.dp,with(LocalDensity.current){320.toDp()}.coerceAtLeast(108.dp))
-        val bitmap=ImageBitmap.imageResource(art)
-        val panorama=h*(bitmap.width.toFloat()/bitmap.height)
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h).wrapContentSize(Alignment.TopStart,unbounded=true)){
-            Image(bitmap,null,Modifier.size(panorama,h).graphicsLayer{
-                val cardWidth=visibleWidth()
-                val focusX=cardWidth*(.71f-.21f*abs(distance()).coerceAtMost(1f))
-                translationX=(focusX-panorama*focus).coerceIn(minOf(0.dp,cardWidth-panorama),0.dp).toPx()
-            },contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
+        val h=with(LocalDensity.current){480.toDp().coerceIn(146.dp,166.dp)}
+        val bitmap=panoramaImage(art)
+        if(bitmap!=null){
+            val panorama=h*(bitmap.width.toFloat()/bitmap.height)
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h).wrapContentSize(Alignment.TopStart,unbounded=true)){
+                Image(bitmap,null,Modifier.size(panorama,h).graphicsLayer{
+                    val cardWidth=visibleWidth()
+                    val focusX=cardWidth*(.735f-.235f*abs(distance()).coerceAtMost(1f))
+                    translationX=(focusX-panorama*focus).coerceIn(minOf(0.dp,cardWidth-panorama),0.dp).toPx()
+                },contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
+            }
+            val sky=cs.primaryContainer
+            // Extend the transparent horizon into the sky and preserve contrast at the temperature.
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to sky, .26f to sky, .48f to sky.copy(alpha=0f))))
+            Box(Modifier.matchParentSize().graphicsLayer{
+                alpha=(1f-abs(distance())*1.6f).coerceIn(0f,1f)
+            }.background(Brush.radialGradient(listOf(sky,sky.copy(.82f),sky.copy(0f)),
+                center=with(LocalDensity.current){Offset(39.dp.toPx(),90.dp.toPx())},
+                radius=with(LocalDensity.current){121.dp.toPx()})))
         }
         if(p==null){
             Box(Modifier.matchParentSize().background(ink.copy(.42f)),contentAlignment=Alignment.Center){

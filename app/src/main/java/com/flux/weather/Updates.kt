@@ -66,6 +66,17 @@ fun schedule(c:Context){
         wm.enqueueUniquePeriodicWork("weather",ExistingPeriodicWorkPolicy.KEEP,request)
     }else wm.cancelUniqueWork("weather")
 }
+internal suspend fun weatherNotification(c:Context,code:Int,night:Boolean):Notification.Builder {
+    val builder=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
+    val dark=(c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+    val artwork=hylaBitmap(c,hylaIcon(code,night),dark) ?: return builder
+    // Android tints the small status icon. Keep the original colors in the shade's large icon.
+    val small=android.graphics.Bitmap.createScaledBitmap(artwork,96,96,true)
+    return builder.setSmallIcon(android.graphics.drawable.Icon.createWithBitmap(small))
+        .setLargeIcon(artwork)
+}
+
 class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
     override suspend fun doWork():Result=withContext(Dispatchers.IO){
         val c=applicationContext
@@ -85,11 +96,11 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
         val manager=c.getSystemService(NotificationManager::class.java)
         if(!manager.areNotificationsEnabled())return@withContext Result.success()
         manager.createNotificationChannel(NotificationChannel("weather","Weather updates",NotificationManager.IMPORTANCE_DEFAULT))
-        fun alert(id:Int,title:String,body:String){
+        suspend fun alert(id:Int,title:String,body:String,code:Int,night:Boolean){
             val key="sent-$id-${p.key}"
             val now=System.currentTimeMillis()
             if(now-prefs.getLong(key,0)<6*3600000)return
-            val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
+            val notification=weatherNotification(c,code,night)
                 .setContentTitle("${p.name} · $title").setContentText(body).setContentIntent(launchApp(c,p)).setAutoCancel(true).build()
             try {manager.notify(id,notification);prefs.edit().putLong(key,now).apply()}catch(_:SecurityException){}
         }
@@ -99,7 +110,7 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
             val f=prefs.getBoolean("f",false)
             val rain=if(day.rain>=0)" · ${day.rain}% precipitation" else ""
             val body="${label(day.code)} · ↑ ${degree(day.high,f)}  ↓ ${degree(day.low,f)}$rain"
-            val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
+            val notification=weatherNotification(c,day.code,false)
                 .setContentTitle("${p.name} · ${day.date.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))}")
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
                 .setContentIntent(launchApp(c,p)).setOnlyAlertOnce(true).setAutoCancel(true).build()
@@ -108,10 +119,11 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
                 prefs.edit().putString("dailySent-${p.key}",now.toLocalDate().toString()).apply()
             }catch(_:SecurityException){}
         }
-        val chance=w.upcoming().take(3).maxOfOrNull {it.rain}?:0
-        if(prefs.getBoolean("rain",false)&&chance>=60)alert(1,"Precipitation likely","Up to $chance% chance in the next three hours.")
+        val peak=w.upcoming().take(3).maxByOrNull {it.rain}
+        val chance=peak?.rain?:0
+        if(peak!=null && prefs.getBoolean("rain",false)&&chance>=60)alert(1,"Precipitation likely","Up to $chance% chance in the next three hours.",if(peak.code in 51..99)peak.code else 61,!peak.daylight)
         val dust=w.air?.dust
-        if(prefs.getBoolean("dust",false)&&dust!=null&&dust>=100)alert(2,"Dust forecast","Estimated dust concentration $dust µg/m³.")
+        if(prefs.getBoolean("dust",false)&&dust!=null&&dust>=100)alert(2,"Dust forecast","Estimated dust concentration $dust µg/m³.",45,w.night)
         outcome
     }
 }

@@ -56,6 +56,15 @@ class TileWorker(c: Context, args: WorkerParameters) : CoroutineWorker(c,args) {
     }
 }
 
+// Widgets and notifications render the same local SVG as the in-app Sky composable.
+internal suspend fun hylaBitmap(c:Context, name:String, dark:Boolean):Bitmap? {
+    val mode = if(dark)"dark" else "light"
+    val request = ImageRequest.Builder(c).data("file:///android_asset/hyla/$mode/$name.svg")
+        .decoderFactory(SvgDecoder.Factory()).size(256).allowHardware(false).build()
+    val result = c.imageLoader.execute(request) as? SuccessResult ?: return null
+    return result.drawable.toBitmap(256,256)
+}
+
 // Render on a worker so launchers only need standard RemoteViews and never decode SVGs.
 internal class TilePainter(private val c:Context, private val city:Place,
                            private val weather:Weather?, private val fahrenheit:Boolean) {
@@ -73,13 +82,7 @@ internal class TilePainter(private val c:Context, private val city:Place,
 
     private suspend fun icon(canvas:Canvas,code:Int,night:Boolean,x:Float,y:Float,size:Float) {
         val name = hylaIcon(code,night)
-        val mode = if(dark)"dark" else "light"
-        val bitmap = icons[name] ?: run {
-            val request = ImageRequest.Builder(c).data("file:///android_asset/hyla/$mode/$name.svg")
-                .decoderFactory(SvgDecoder.Factory()).size(256).allowHardware(false).build()
-            val result = c.imageLoader.execute(request) as? SuccessResult ?: return
-            result.drawable.toBitmap(256,256).also { icons[name]=it }
-        }
+        val bitmap = icons[name] ?: hylaBitmap(c,name,dark)?.also { icons[name]=it } ?: return
         canvas.drawBitmap(bitmap,null,RectF(x-size/2,y-size/2,x+size/2,y+size/2),Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
@@ -88,8 +91,8 @@ internal class TilePainter(private val c:Context, private val city:Place,
         val w = width.coerceIn(60f,1000f)
         val h = height.coerceIn(32f,1000f)
         // Share a bounded bitmap budget across portrait and landscape layouts.
-        val budget = min(900000f,dm.widthPixels*dm.heightPixels*.9f) / variants
-        val scale = min(dm.density,sqrt(budget/(w*h)))
+        val budget = min(2000000f,dm.widthPixels*dm.heightPixels*1.2f) / variants
+        val scale = min(dm.density*1.18f,sqrt(budget/(w*h)))
         val out = Bitmap.createBitmap((w*scale).roundToInt(),(h*scale).roundToInt(),Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.scale(scale,scale)
@@ -125,14 +128,16 @@ internal class TilePainter(private val c:Context, private val city:Place,
         } else {
             val panel = if(wide) w*.53f else w
             val top = h*(if(tall).42f else .64f)
-            val artHeight = h*(if(tall).37f else .36f)
+            val artHeight = h*(if(tall).425f else .46f)
             art?.let { (image,focus) ->
                 val factor = max(w/image.width,artHeight/image.height)
                 val span = image.width*factor
                 val left = (w*.5f-span*focus).coerceIn(min(0f,w-span),0f)
-                canvas.drawBitmap(image,null,RectF(left,h-artHeight,left+span,h),paint)
-                paint.shader = LinearGradient(0f,h-artHeight,0f,h-artHeight*.64f,bg,bg and 0xffffff,Shader.TileMode.CLAMP)
-                canvas.drawRect(0f,h-artHeight,w,h,paint)
+                canvas.drawBitmap(image,null,RectF(left,h-image.height*factor,left+span,h),paint)
+                paint.shader = LinearGradient(0f,0f,0f,h,
+                    intArrayOf(bg,bg,bg and 0xffffff),
+                    floatArrayOf(0f,if(tall).602f else .58f,if(tall).69f else .675f),Shader.TileMode.CLAMP)
+                canvas.drawRect(0f,0f,w,h,paint)
                 paint.shader = null
             }
             line(R.id.tile_city,city.name)
@@ -146,7 +151,7 @@ internal class TilePainter(private val c:Context, private val city:Place,
                     val count = if(wide)3 else 4
                     val start = if(wide)panel else w*.055f
                     val slot = (w-start-w*.055f)/count
-                    val center = if(wide)top*.53f else (top+h-artHeight)*.5f
+                    val center = if(wide)top*.53f else h*.525f
                     val size = min(slot*.70f,if(wide)top*.30f else h*.076f)
                     v.upcoming().drop(1).take(count).forEachIndexed { i,hour ->
                         line(times[i],hour.time.format(DateTimeFormatter.ofPattern("ha",Locale.US)))

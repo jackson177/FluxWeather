@@ -1,6 +1,6 @@
 # Weather artwork
 
-Google weather artwork from [bignutty/google-weather-icons](https://gitlab.com/bignutty/google-weather-icons). The mobile Froggie v2 scenes are converted to WebP. The app bundles [Hyla v1](https://gitlab.com/bignutty/google-weather-icons/-/tree/77d1697cead6d4e3f24f265cb15ee9586a3f60b3/icons/weather/v1) SVGs in light and dark palettes under `app/src/main/assets/hyla`. The mixed precipitation asset comes from v0. Run `python3 app/import_hyla.py` to refresh the pinned files. The APK reads only local icons. The artwork retains its original ownership. Verify redistribution rights before publishing.
+Google weather artwork from [bignutty/google-weather-icons](https://gitlab.com/bignutty/google-weather-icons). The mobile Froggie v2 scenes use lossless WebP from the [original PNG mirror](https://github.com/bignutty/google-weather-icons/tree/main/froggie/v2/mobile/sm_l) at 1944 × 320. The app bundles [Hyla v1](https://gitlab.com/bignutty/google-weather-icons/-/tree/77d1697cead6d4e3f24f265cb15ee9586a3f60b3/icons/weather/v1) SVGs in light and dark palettes under `app/src/main/assets/hyla`. The mixed precipitation asset comes from v0. Run `python3 app/import_hyla.py` to refresh the pinned files. The APK reads only local icons. The artwork retains its original ownership. Verify redistribution rights before publishing.
 
 | Android resource | Source |
 | --- | --- |

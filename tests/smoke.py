@@ -112,6 +112,11 @@ try:
     (out/"widgets.png").write_bytes(adb("exec-out","screencap","-p"))
     assert "7°" in native and "Baghdad" in native, native
     assert len(widgets)==4 and any("7°" in d for d in widgets), widgets
+    adb("shell","cmd","statusbar","expand-notifications")
+    time.sleep(1)
+    (out/"shade.png").write_bytes(adb("exec-out","screencap","-p"))
+    adb("shell","cmd","statusbar","collapse")
+    time.sleep(.6)
     # Capture production map behavior separately. External data availability varies.
     adb("shell","am","force-stop","com.flux.weather.debug")
     adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity")

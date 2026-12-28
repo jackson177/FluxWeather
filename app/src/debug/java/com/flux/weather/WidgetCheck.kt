@@ -38,6 +38,14 @@ class WidgetCheck : ComponentActivity() {
             add(left,pill,168,62)
             add(row,tall,168,306)
             add(root,tile,346,156)
+            val manager=getSystemService(android.app.NotificationManager::class.java)
+            manager.createNotificationChannel(android.app.NotificationChannel("weather","Weather updates",
+                android.app.NotificationManager.IMPORTANCE_LOW))
+            val sample=weatherNotification(this@WidgetCheck,2,false)
+                .setContentTitle("Baghdad · Sample forecast")
+                .setContentText("Partly cloudy · ↑ 24°  ↓ 12°").build()
+            check(sample.getLargeIcon()!=null && sample.smallIcon!=null)
+            manager.notify(37,sample)
         }
     }
 }
