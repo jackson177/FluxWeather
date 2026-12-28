@@ -1,4 +1,4 @@
-import subprocess as sp, time, re, pathlib, xml.etree.ElementTree as ET
+import os, subprocess as sp, time, re, pathlib, xml.etree.ElementTree as ET
 out = pathlib.Path("screens")
 out.mkdir(exist_ok=True)
 def adb(*args):
@@ -11,6 +11,9 @@ def tap(name):
     x,y,a,b = map(int,re.findall(r"\d+",node.get("bounds")))
     adb("shell","input","tap",(x+a)//2,(y+b)//2)
     time.sleep(1)
+# The CI runner shares memory between the Android emulator and the release build.
+if os.environ.get("GITHUB_ACTIONS"):
+    sp.run(["./gradlew","--stop"],check=True,timeout=90)
 adb("install","-g","app/build/outputs/apk/debug/app-debug.apk")
 adb("shell","cmd","uimode","night","yes")
 adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity","--ez","demo","true")

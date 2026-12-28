@@ -29,7 +29,6 @@ import kotlin.math.*
 import kotlinx.coroutines.*
 
 import androidx.compose.foundation.gestures.*
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.*
 
@@ -94,7 +93,7 @@ private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
     }
 }
 
-@Composable private fun CityCard(m:Model,p:Place?,distance:()->Float,width:Dp,visibleWidth:()->Dp,action:()->Unit){
+@Composable private fun CityCard(m:Model,p:Place?,distance:()->Float,width:Dp,action:()->Unit){
     val w=p?.let{m.preview(it)}
     val selected=p?.key==m.place.key
     val night=w?.night==true
@@ -109,13 +108,14 @@ private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
         val h=with(LocalDensity.current){480.toDp().coerceIn(146.dp,166.dp)}
         val bitmap=panoramaImage(art)
         if(bitmap!=null){
-            val panorama=h*(bitmap.width.toFloat()/bitmap.height)
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h).wrapContentSize(Alignment.TopStart,unbounded=true)){
-                Image(bitmap,null,Modifier.size(panorama,h).graphicsLayer{
-                    val cardWidth=visibleWidth()
-                    val focusX=cardWidth*(.735f-.235f*abs(distance()).coerceAtMost(1f))
-                    translationX=(focusX-panorama*focus).coerceIn(minOf(0.dp,cardWidth-panorama),0.dp).toPx()
-                },contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
+            Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h)){
+                val ratio=bitmap.height/size.height
+                val span=(size.width*ratio).roundToInt().coerceIn(1,bitmap.width)
+                val anchor=.735f-.235f*abs(distance()).coerceAtMost(1f)
+                val left=(bitmap.width*focus-span*anchor).roundToInt().coerceIn(0,bitmap.width-span)
+                drawImage(bitmap,srcOffset=IntOffset(left,0),srcSize=IntSize(span,bitmap.height),
+                    dstSize=IntSize(size.width.roundToInt(),size.height.roundToInt()),
+                    filterQuality=FilterQuality.High)
             }
             val sky=cs.primaryContainer
             // Extend the transparent horizon into the sky and preserve contrast at the temperature.
@@ -218,7 +218,7 @@ private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
                                 if(w>0 && x<constraints.maxWidth)child.placeRelative(x,0)
                             }
                         }){
-                            CityCard(m,p,{i-position},full,::visibleWidth){
+                            CityCard(m,p,{i-position},full){
                                 tick()
                                 if(p==null)m.sheet="places" else {
                                     glide(i)
