@@ -1,0 +1,24 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="ltr" android:orientation="vertical" android:weightSum="100">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:orientation="horizontal" android:weightSum="100" android:layout_weight="64">
+        <include layout="@layout/tile_current" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="53"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="41.5" android:orientation="vertical" android:weightSum="100">
+            <TextView android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="19"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="18">
+                <TextView android:id="@+id/tile_time0" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_time1" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_time2" style="@style/TileHour"/>
+            </LinearLayout>
+            <TextView android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="32"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="18">
+                <TextView android:id="@+id/tile_degree0" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_degree1" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_degree2" style="@style/TileHour"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

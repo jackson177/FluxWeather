@@ -1,4 +1,8 @@
-<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/weather_tile" android:layout_width="match_parent"
-    android:layout_height="match_parent" android:scaleType="fitXY"
-    android:src="@drawable/ic_cloud" android:contentDescription="Flux Weather"/>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/weather_tile" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:contentDescription="Flux Weather" android:layoutDirection="ltr">
+    <ImageView android:id="@+id/tile_art" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/ic_cloud"/>
+    <FrameLayout android:id="@+id/tile_labels" android:layout_width="match_parent"
+        android:layout_height="match_parent"/>
+</FrameLayout>

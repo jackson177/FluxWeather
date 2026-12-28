@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="ltr" android:weightSum="100">
+    <TextView android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="40"/>
+    <LinearLayout android:layout_height="match_parent" android:layout_width="0dp"
+        android:layout_weight="48" android:gravity="center_vertical" android:orientation="vertical" android:weightSum="100">
+        <TextView android:id="@+id/tile_temp" style="@style/TileLine" android:layout_weight="46"
+            android:textStyle="bold" android:autoSizeMaxTextSize="34sp"/>
+    </LinearLayout>
+</LinearLayout>

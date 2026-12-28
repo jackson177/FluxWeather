@@ -1,0 +1,30 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="ltr" android:orientation="vertical" android:weightSum="100">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:orientation="horizontal" android:weightSum="100" android:layout_weight="42">
+        <include layout="@layout/tile_current" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="100"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:orientation="horizontal" android:weightSum="100" android:layout_weight="21">
+        <TextView android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="5.5"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="89" android:orientation="vertical" android:weightSum="100">
+            <TextView android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="5"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="25">
+                <TextView android:id="@+id/tile_time0" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_time1" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_time2" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_time3" style="@style/TileHour"/>
+            </LinearLayout>
+            <TextView android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="39"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="25">
+                <TextView android:id="@+id/tile_degree0" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_degree1" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_degree2" style="@style/TileHour"/>
+                <TextView android:id="@+id/tile_degree3" style="@style/TileHour"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

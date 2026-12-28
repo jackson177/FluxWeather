@@ -170,6 +170,7 @@ private fun pointForecast(points:List<World>):List<Site>{
 // Reuse the home preview on entering Radar. Keep only the latest viewport in memory.
 private data class FieldCache(val view:Camera,val time:Long,val points:List<Site>)
 @Volatile private var lastField:FieldCache?=null
+internal fun resetRadarCache(){ lastField=null; radarTiles.evictAll() }
 private fun gridPoints(view:Camera)=List(GRID*GRID){view.point((it%GRID)/4f-.5f,(it/GRID)/4f-.5f)}
 private fun fetchField(view:Camera,force:Boolean=false):List<Site>{
     val now=System.currentTimeMillis()
@@ -240,8 +241,17 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     var autoSelect by rememberSaveable{mutableStateOf(!m.sample)}
     var fallback by rememberSaveable{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
+    val externalRefresh = m.refreshVersion
+    var previousRefresh by remember{mutableIntStateOf(externalRefresh)}
     var expanded by remember{mutableStateOf(false)}
     var playing by remember{mutableStateOf(false)}
+    LaunchedEffect(externalRefresh){
+        if(previousRefresh!=externalRefresh){
+            previousRefresh=externalRefresh
+            playing=false
+            refresh++
+        }
+    }
     var scans by remember{mutableStateOf<List<Scan>>(emptyList())}
     var index by remember{mutableIntStateOf(0)}
     var hour by remember{mutableIntStateOf(0)}
@@ -506,7 +516,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     var ready by remember{mutableStateOf<Boolean?>(null)}
     var coverage by remember{mutableStateOf<Boolean?>(null)}
     var base by remember{mutableStateOf<Boolean?>(null)}
-    LaunchedEffect(w.stamp){
+    LaunchedEffect(w.stamp,m.refreshVersion){
         if(m.sample)return@LaunchedEffect
         while(isActive){
             try{
@@ -518,7 +528,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
         }
     }
     val fallback=coverage==false || error || ready==false
-    LaunchedEffect(fallback,w.stamp,frame?.time){
+    LaunchedEffect(fallback,w.stamp,frame?.time,m.refreshVersion){
         if(fallback && !m.sample){
             try{forecast=withContext(Dispatchers.IO){fetchField(camera)}}
             catch(e:CancellationException){throw e}
@@ -536,10 +546,10 @@ private fun scaleText(c:Camera,miles:Boolean):String{
         .springTap{m.request=2},contentAlignment=Alignment.Center){
         val side=maxWidth
         Box(Modifier.requiredSize(side)){
-            Tiles(camera,"",1f,0){ok,_->base=ok}
+            Tiles(camera,"",1f,m.refreshVersion){ok,_->base=ok}
             frame?.let{
-                Tiles(camera,"coverage",if(showing)0f else .38f,0){_,covered->coverage=covered}
-                Tiles(camera,it.path,if(showing)0f else .86f,0){ok,_->ready=ok}
+                Tiles(camera,"coverage",if(showing)0f else .38f,m.refreshVersion){_,covered->coverage=covered}
+                Tiles(camera,it.path,if(showing)0f else .86f,m.refreshVersion){ok,_->ready=ok}
             }
             if(showing)WeatherField(forecast,0,4,m,true,.92f,compact=true)
         }

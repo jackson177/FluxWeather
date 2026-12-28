@@ -21,6 +21,8 @@ class Model(app:Application):AndroidViewModel(app) {
     var alerts by mutableStateOf(store.alerts())
     var place by mutableStateOf(home)
     var data by mutableStateOf(store.cached(place))
+    var refreshVersion by mutableIntStateOf(0)
+        private set
     var busy by mutableStateOf(false)
     var error by mutableStateOf(false)
     var sheet by mutableStateOf("")
@@ -141,6 +143,44 @@ class Model(app:Application):AndroidViewModel(app) {
         if(!sample)prefs.edit().remove(p.key).apply()
         if(p.key==place.key)choose(home) else persist()
     }
+    fun refreshAll() {
+        if(busy)return
+        val selected = place
+        val targets = listOf(selected) + cities.filterNot { it.key==selected.key }
+        refreshVersion++
+        resetRadarCache()
+        busy = true
+        error = false
+        job = viewModelScope.launch {
+            try {
+                if(BuildConfig.DEBUG && sample) {
+                    data=example()
+                    delay(2600)
+                    return@launch
+                }
+                val limit = kotlinx.coroutines.sync.Semaphore(3)
+                val results = targets.map { target ->
+                    async {
+                        limit.acquire()
+                        try {
+                            val updated = withContext(Dispatchers.IO){store.refresh(target)}
+                            if(target.key==selected.key)data=updated
+                            if(cities.any{it.key==target.key})previews[target.key]=updated
+                            if(target.key==home.key)WeatherWidget.updateAll(store.context)
+                            true
+                        } catch(e:CancellationException){throw e}
+                        catch(_:Exception){
+                            if(target.key==selected.key)error=true
+                            false
+                        } finally { limit.release() }
+                    }
+                }.awaitAll()
+                val failed = results.count { !it }
+                if(failed>0)message="Couldn’t refresh $failed of ${targets.size} cities"
+            } finally { if(isActive)busy=false }
+        }
+    }
+
     fun refresh(force:Boolean=false){
         job?.cancel()
         error=false

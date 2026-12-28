@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -61,7 +62,7 @@ class MainActivity:ComponentActivity(){
         }
         setContent { Flux(m) }
     }
-    override fun onResume(){ super.onResume(); m.refresh() }
+    override fun onResume(){ super.onResume(); if(!m.busy)m.refresh() }
 }
 
 val cs @Composable get()=MaterialTheme.colorScheme
@@ -232,7 +233,10 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                         Profile(m){go(3)}
                     }
                     if(m.sample)Sub("Preview · sample weather")
-                    Box(Modifier.height(2.dp)){if(m.busy)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))}
+                    val pull=rememberPullToRefreshState()
+                    RefreshWave(m.busy,pull.distanceFraction,enabled)
+                    PullToRefreshBox(isRefreshing=m.busy,onRefresh={tick();m.refreshAll()},
+                        state=pull,modifier=Modifier.fillMaxSize(),indicator={}){
                     HorizontalPager(pager,Modifier.fillMaxSize(),verticalAlignment=Alignment.Top){tab->
                         Column(Modifier.widthIn(max=740.dp).fillMaxSize().graphicsLayer{
                             if(enabled){
@@ -249,12 +253,12 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                             val w=m.data
                             if(tab<2 && m.error){
                                 Text(if(w==null)"Couldn’t load ${m.place.name}. Check your connection or choose a city." else "Offline · showing saved weather",color=cs.error)
-                                TextButton({m.refresh(true)}){Text("Try again")}
+                                TextButton({m.refreshAll()}){Text("Try again")}
                             }
                             when(tab){
                                 0,1 -> if(w!=null) key(m.place.key) {
                                     if(tab==0) Today(m,w) else Forecast(m,w)
-                                    TextButton(onClick={m.refresh(true)},modifier=Modifier.align(Alignment.CenterHorizontally)){
+                                    TextButton(onClick={m.refreshAll()},modifier=Modifier.align(Alignment.CenterHorizontally)){
                                         Icon(Icons.Default.Refresh,null);Text("  Updated "+w.local.format(DateTimeFormatter.ofPattern("MMM d, HH:mm z")))
                                     }
                                     if(w.days.first().date!=LocalDate.now(w.zone))Sub("Saved forecast for ${w.days.first().date}")
@@ -263,6 +267,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                                 else -> Menu(m)
                             }
                             Spacer(Modifier.height(if(tab==0)94.dp else 22.dp))
+                        }
                         }
                     }
                 }

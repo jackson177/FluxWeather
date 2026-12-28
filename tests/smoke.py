@@ -18,6 +18,11 @@ time.sleep(4)
 try:
     import struct
     width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
+    adb("shell","input","swipe",width//2,int(height*.32),width//2,int(height*.82),650)
+    time.sleep(.35)
+    (out/"refresh.png").write_bytes(adb("exec-out","screencap","-p"))
+    assert any("Refreshing weather" in n.get("content-desc","") for n in dump().iter())
+    time.sleep(2.5)
     tap("Profile")
     assert any(n.get("text")=="Choose photo" for n in dump().iter())
     (out/"profile.png").write_bytes(adb("exec-out","screencap","-p"))
@@ -101,8 +106,11 @@ try:
     adb("shell","cmd","uimode","night","yes")
     adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.WidgetCheck")
     time.sleep(3)
-    widgets = [n.get("content-desc","") for n in dump().iter() if "weather_tile" in n.get("resource-id","")]
+    tree = dump()
+    widgets = [n.get("content-desc","") for n in tree.iter() if "weather_tile" in n.get("resource-id","")]
+    native = [n.get("text") for n in tree.iter() if n.get("class")=="android.widget.TextView"]
     (out/"widgets.png").write_bytes(adb("exec-out","screencap","-p"))
+    assert "7°" in native and "Baghdad" in native, native
     assert len(widgets)==4 and any("7°" in d for d in widgets), widgets
     # Capture production map behavior separately. External data availability varies.
     adb("shell","am","force-stop","com.flux.weather.debug")

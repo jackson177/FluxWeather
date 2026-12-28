@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:layoutDirection="ltr" android:weightSum="100">
+    <TextView android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="35"/>
+    <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+        android:layout_height="match_parent" android:layout_weight="56" android:weightSum="100">
+        <TextView android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="9"/>
+        <TextView android:id="@+id/tile_temp" style="@style/TileLine" android:layout_weight="36"
+            android:textStyle="bold" android:autoSizeMaxTextSize="36sp"/>
+        <TextView android:id="@+id/tile_city" style="@style/TileLine" android:textStyle="bold"/>
+        <TextView android:id="@+id/tile_condition" style="@style/TileLine"/>
+        <TextView android:id="@+id/tile_range" style="@style/TileLine"/>
+    </LinearLayout>
+</LinearLayout>

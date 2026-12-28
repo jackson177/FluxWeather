@@ -93,38 +93,39 @@ internal class TilePainter(private val c:Context, private val city:Place,
         val out = Bitmap.createBitmap((w*scale).roundToInt(),(h*scale).roundToInt(),Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.scale(scale,scale)
-        val radius = if(pill)h/2 else min(26f,min(w,h)*.13f)
-        val bounds = RectF(0f,0f,w,h)
+        val compact = pill || h<82f
+        val visibleHeight = if(compact) h*.83f else h
+        val radius = if(compact)visibleHeight/2 else min(26f,min(w,h)*.13f)
+        val inset = (h-visibleHeight)/2
+        val bounds = RectF(0f,inset,w,h-inset)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.color = bg
         canvas.drawRoundRect(bounds,radius,radius,paint)
         canvas.clipPath(Path().apply { addRoundRect(bounds,radius,radius,Path.Direction.CW) })
-        fun text(value:String,x:Float,y:Float,size:Float,room:Float,bold:Boolean=false,center:Boolean=false) {
-            paint.color = fg
-            paint.typeface = if(bold)Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            paint.textAlign = if(center)Paint.Align.CENTER else Paint.Align.RIGHT
-            paint.textSize = size
-            paint.textSize = size * (room/paint.measureText(value).coerceAtLeast(1f)).coerceIn(.72f,1f)
-            var display = value
-            if(paint.measureText(value)>room){
-                val end = paint.breakText(value,true,(room-paint.measureText("…")).coerceAtLeast(0f),null)
-                display = value.take(end)+"…"
-            }
-            canvas.drawText(display,x,y-(paint.ascent()+paint.descent())/2,paint)
-        }
+        // The launcher lays out system text at its own density. Only the artwork is rasterized.
         val v = weather
         val degrees = v?.let { temp(it.temp) } ?: "—"
-        if(pill || h<82f) {
-            val size = min(h*.69f,w*.31f)
+        val wide = w>=h*1.47f && w>=225f
+        val tall = h>=w*1.38f && h>=215f
+        val layout = when {
+            compact -> R.layout.tile_pill
+            wide -> R.layout.tile_wide
+            tall -> R.layout.tile_tall
+            else -> R.layout.tile_square
+        }
+        val labels = RemoteViews(c.packageName,layout)
+        fun line(id:Int,value:String) {
+            labels.setTextViewText(id,value)
+            labels.setTextColor(id,fg)
+        }
+        line(R.id.tile_temp,degrees)
+        if(compact) {
+            val size = min(visibleHeight*.66f,w*.26f)
             if(v!=null)icon(canvas,v.code,v.night,w*.21f,h*.5f,size)
-            else text("↻",w*.22f,h*.5f,size,w*.36f,center=true)
-            text(degrees,w*.88f,h*.49f,min(h*.51f,w*.23f),w*.49f,true)
         } else {
-            val wide = w>=h*1.47f && w>=225f
-            val tall = h>=w*1.38f && h>=215f
             val panel = if(wide) w*.53f else w
-            val top = min(h*(if(tall).45f else .64f),panel*.77f)
-            val artHeight = min(h-top,max(h*.37f,w*.20f)).coerceAtMost(h*.46f)
+            val top = h*(if(tall).42f else .64f)
+            val artHeight = h*(if(tall).37f else .36f)
             art?.let { (image,focus) ->
                 val factor = max(w/image.width,artHeight/image.height)
                 val span = image.width*factor
@@ -134,29 +135,23 @@ internal class TilePainter(private val c:Context, private val city:Place,
                 canvas.drawRect(0f,h-artHeight,w,h,paint)
                 paint.shader = null
             }
-            val edge = panel*.91f
-            val room = panel*.57f
-            if(v==null){
-                text(city.name,w*.5f,h*.4f,18f,w*.85f,true,true)
-                text("Tap to refresh",w*.5f,h*.6f,14f,w*.85f,center=true)
-            } else {
-                icon(canvas,v.code,v.night,panel*.235f,top*.39f,min(panel*.32f,top*.57f))
-                text(degrees,edge,top*.29f,top*.31f,room,true)
-                text(city.name,edge,top*.55f,top*.132f,room,true)
-                text(label(v.code),edge,top*.703f,top*.128f,room)
-                val day = v.days.first()
-                text("H "+temp(day.high)+" / L "+temp(day.low),edge,top*.856f,top*.126f,panel*.78f)
+            line(R.id.tile_city,city.name)
+            line(R.id.tile_condition,v?.let { label(it.code) } ?: "Tap to refresh")
+            line(R.id.tile_range,v?.days?.firstOrNull()?.let { "H "+temp(it.high)+" / L "+temp(it.low) } ?: "")
+            if(v!=null){
+                icon(canvas,v.code,v.night,panel*.2f,top*.38f,min(panel*.29f,top*.54f))
                 if(wide || tall){
-                    val next = v.upcoming().drop(1).take(if(wide)3 else 4)
+                    val times = intArrayOf(R.id.tile_time0,R.id.tile_time1,R.id.tile_time2,R.id.tile_time3)
+                    val temps = intArrayOf(R.id.tile_degree0,R.id.tile_degree1,R.id.tile_degree2,R.id.tile_degree3)
+                    val count = if(wide)3 else 4
                     val start = if(wide)panel else w*.055f
-                    val slot = (w-start-w*.055f)/next.size.coerceAtLeast(1)
+                    val slot = (w-start-w*.055f)/count
                     val center = if(wide)top*.53f else (top+h-artHeight)*.5f
-                    val unit = min(slot*.32f,if(wide)top*.13f else (h-artHeight-top)*.16f)
-                    next.forEachIndexed { i,hour ->
-                        val x = start+slot*(i+.5f)
-                        text(hour.time.format(DateTimeFormatter.ofPattern("ha",Locale.US)),x,center-unit*1.96f,unit*.87f,slot*.96f,center=true)
-                        icon(canvas,hour.code,!hour.daylight,x,center,unit*2.24f)
-                        text(temp(hour.temp),x,center+unit*1.95f,unit,slot*.96f,true,true)
+                    val size = min(slot*.70f,if(wide)top*.30f else h*.076f)
+                    v.upcoming().drop(1).take(count).forEachIndexed { i,hour ->
+                        line(times[i],hour.time.format(DateTimeFormatter.ofPattern("ha",Locale.US)))
+                        icon(canvas,hour.code,!hour.daylight,start+slot*(i+.5f),center,size)
+                        line(temps[i],temp(hour.temp))
                     }
                 }
             }
@@ -164,7 +159,9 @@ internal class TilePainter(private val c:Context, private val city:Place,
         val description = if(v==null)"${city.name}, tap to refresh" else
             "${city.name}, $degrees, ${label(v.code)}, high ${temp(v.days.first().high)}, low ${temp(v.days.first().low)}"
         return RemoteViews(c.packageName,R.layout.weather_tile).apply {
-            setImageViewBitmap(R.id.weather_tile,out)
+            setImageViewBitmap(R.id.tile_art,out)
+            removeAllViews(R.id.tile_labels)
+            addView(R.id.tile_labels,labels)
             setContentDescription(R.id.weather_tile,description)
             setOnClickPendingIntent(R.id.weather_tile,launchApp(c))
         }
