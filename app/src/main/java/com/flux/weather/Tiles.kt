@@ -74,10 +74,6 @@ internal class TilePainter(private val c:Context, private val city:Place,
     private val bg = colors.surfaceContainer.toArgb()
     private val fg = colors.primary.toArgb()
     private val icons = mutableMapOf<String,Bitmap>()
-    private val art by lazy { weather?.let {
-        val (id,focus) = scene(it.code,it.night)
-        BitmapFactory.decodeResource(c.resources,id) to focus
-    } }
     private fun temp(v:Double) = degree(v,fahrenheit)
 
     private suspend fun icon(canvas:Canvas,code:Int,night:Boolean,x:Float,y:Float,size:Float) {
@@ -92,7 +88,7 @@ internal class TilePainter(private val c:Context, private val city:Place,
         val h = height.coerceIn(32f,1000f)
         // Share a bounded bitmap budget across portrait and landscape layouts.
         val budget = min(2000000f,dm.widthPixels*dm.heightPixels*1.2f) / variants
-        val scale = min(dm.density*1.18f,sqrt(budget/(w*h)))
+        val scale = min(dm.density,sqrt(budget/(w*h)))
         val out = Bitmap.createBitmap((w*scale).roundToInt(),(h*scale).roundToInt(),Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.scale(scale,scale)
@@ -128,15 +124,17 @@ internal class TilePainter(private val c:Context, private val city:Place,
         } else {
             val panel = if(wide) w*.53f else w
             val top = h*(if(tall).42f else .64f)
-            val artHeight = h*(if(tall).425f else .46f)
-            art?.let { (image,focus) ->
+            val artHeight = h*(if(tall).385f else .42f)
+            if(v!=null){
+                val (id,subject)=scene(v.code,v.night)
+                val (image,focus)=SceneRenderer.load(c.resources,id,subject,w>artHeight*2.6f)
                 val factor = max(w/image.width,artHeight/image.height)
                 val span = image.width*factor
-                val left = (w*.5f-span*focus).coerceIn(min(0f,w-span),0f)
+                val left = (w*.5f-span*focus).coerceIn(min(0f,w-span),0f).roundToInt().toFloat()
                 canvas.drawBitmap(image,null,RectF(left,h-image.height*factor,left+span,h),paint)
                 paint.shader = LinearGradient(0f,0f,0f,h,
                     intArrayOf(bg,bg,bg and 0xffffff),
-                    floatArrayOf(0f,if(tall).602f else .58f,if(tall).69f else .675f),Shader.TileMode.CLAMP)
+                    floatArrayOf(0f,if(tall).605f else .57f,if(tall).635f else .605f),Shader.TileMode.CLAMP)
                 canvas.drawRect(0f,0f,w,h,paint)
                 paint.shader = null
             }

@@ -78,17 +78,11 @@ internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     else -> if(night)R.drawable.frog285 to .49f else R.drawable.frog113 to .27f
 }
 
-// Keep lossless panorama decoding off the swipe and layout paths.
-private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
-@Composable private fun panoramaImage(art:Int):ImageBitmap? {
+@Composable private fun panoramaImage(art:Int, focus:Float, wide:Boolean):SceneFrame? {
     val res = LocalContext.current.resources
-    return key(art) {
-        produceState<ImageBitmap?>(panoramas.get(art),art) {
-            if(value==null) value=withContext(Dispatchers.Default) {
-                android.graphics.BitmapFactory.decodeResource(res,art)?.asImageBitmap()?.also {
-                    panoramas.put(art,it)
-                }
-            }
+    return key(art,wide) {
+        produceState<SceneFrame?>(null) {
+            value=withContext(Dispatchers.Default){SceneRenderer.load(res,art,focus,wide)}
         }.value
     }
 }
@@ -105,14 +99,17 @@ private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
         .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.clickable(onClick=action)){
         val full=width
-        val h=with(LocalDensity.current){480.toDp().coerceIn(146.dp,166.dp)}
-        val bitmap=panoramaImage(art)
-        if(bitmap!=null){
+        val highSubject=art==R.drawable.frog113 || art==R.drawable.frog234 ||
+            art==R.drawable.frog266 || art==R.drawable.frog154 || art==R.drawable.frog75
+        val h=if(highSubject)146.dp else 160.dp
+        val frame=panoramaImage(art,focus,width>h*2.28f)
+        if(frame!=null){
+            val bitmap=remember(frame){frame.image.asImageBitmap()}
             Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h)){
                 val ratio=bitmap.height/size.height
                 val span=(size.width*ratio).roundToInt().coerceIn(1,bitmap.width)
                 val anchor=.735f-.235f*abs(distance()).coerceAtMost(1f)
-                val left=(bitmap.width*focus-span*anchor).roundToInt().coerceIn(0,bitmap.width-span)
+                val left=(bitmap.width*frame.focus-span*anchor).roundToInt().coerceIn(0,bitmap.width-span)
                 drawImage(bitmap,srcOffset=IntOffset(left,0),srcSize=IntSize(span,bitmap.height),
                     dstSize=IntSize(size.width.roundToInt(),size.height.roundToInt()),
                     filterQuality=FilterQuality.High)
@@ -120,12 +117,12 @@ private val panoramas = android.util.LruCache<Int, ImageBitmap>(5)
             val sky=cs.primaryContainer
             // Extend the transparent horizon into the sky and preserve contrast at the temperature.
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to sky, .26f to sky, .48f to sky.copy(alpha=0f))))
+                0f to sky, .24f to sky, .34f to sky.copy(alpha=0f))))
             Box(Modifier.matchParentSize().graphicsLayer{
                 alpha=(1f-abs(distance())*1.6f).coerceIn(0f,1f)
-            }.background(Brush.radialGradient(listOf(sky,sky.copy(.82f),sky.copy(0f)),
+            }.background(Brush.radialGradient(listOf(sky,sky.copy(.90f),sky.copy(0f)),
                 center=with(LocalDensity.current){Offset(39.dp.toPx(),90.dp.toPx())},
-                radius=with(LocalDensity.current){121.dp.toPx()})))
+                radius=with(LocalDensity.current){106.dp.toPx()})))
         }
         if(p==null){
             Box(Modifier.matchParentSize().background(ink.copy(.42f)),contentAlignment=Alignment.Center){
