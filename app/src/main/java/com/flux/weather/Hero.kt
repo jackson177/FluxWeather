@@ -205,39 +205,36 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     val next=w.upcoming().drop(1).take(4)
     val note=outlook(next,m.fahrenheit,m.miles)
     val d=w.days.first()
-    val color=cs.onSecondaryContainer
-    val accent=cs.primary
+    val accent=fluxAccent.current
+    val color=fluxInk
     val motion=animations.current
     val temperatures=listOf(w.temp)+next.map{it.temp}
     val low=temperatures.min()
     val span=(temperatures.max()-low).coerceAtLeast(2.0)
-    Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(RoundedCornerShape(28.dp,28.dp,12.dp,28.dp))
-        .background(cs.secondaryContainer).clickable{
+    val peak=next.filter{it.rain>=0}.maxByOrNull{it.rain}
+    val end=next.lastOrNull()
+    val clockFormat=DateTimeFormatter.ofPattern("h a",Locale.US)
+    val headline=if(end==null)"Hourly outlook unavailable" else
+        "${label(end.code)} · ${m.temp(end.temp)} by ${end.time.format(clockFormat)}"
+    val detail=when{
+        peak==null->"Rain chance unavailable"
+        peak.rain>=50->"${peak.rain}% rain at ${peak.time.format(clockFormat)}"
+        next.any{it.rain<0}->"Partial rain forecast"
+        else->"${peak.rain}% peak rain chance"
+    }
+    val shape=RoundedCornerShape(28.dp)
+    Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(shape).background(accent)
+        .clickable{
             m.sheet="${m.place.name} · ${label(w.code)}\nSunrise ${clock(d.sunrise)}   Sunset ${clock(d.sunset)}\n$note\nWind ${m.wind(w.wind)} ${direction(w.bearing)}\nHumidity ${w.humidity}%"
-        }.padding(horizontal=14.dp,vertical=12.dp)){
+        }.padding(horizontal=16.dp,vertical=12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.size(40.dp),contentAlignment=Alignment.Center){
-                Canvas(Modifier.fillMaxSize()){
-                    val flower=Path()
-                    for(i in 0..120){
-                        val angle=i*PI/60
-                        val radius=size.width*(.45+.045*cos(10*angle))
-                        val x=center.x+(radius*cos(angle)).toFloat()
-                        val y=center.y+(radius*sin(angle)).toFloat()
-                        if(i==0)flower.moveTo(x,y) else flower.lineTo(x,y)
-                    }
-                    flower.close()
-                    drawPath(flower,accent)
-                }
-                Icon(Icons.Default.AutoAwesome,null,Modifier.size(21.dp),cs.onPrimary)
-            }
-            Column(Modifier.weight(1f).padding(horizontal=9.dp)){
-                Heavy(m.place.name+" · "+m.temp(w.temp),18,color=color)
-                Heavy("Feels like "+m.temp(w.feels),13,color=color.copy(.85f))
+            Column(Modifier.weight(1f).padding(end=6.dp)){
+                Heavy(m.place.name+" · "+m.temp(w.temp),20,color=color)
+                Heavy("Feels like "+m.temp(w.feels),13,color=color.copy(.78f))
             }
             if(next.isNotEmpty())Column(horizontalAlignment=Alignment.End){
                 Heavy("Next ${next.size}h",12,color=color)
-                Canvas(Modifier.width(80.dp).height(26.dp).padding(4.dp).semantics{
+                Canvas(Modifier.width(88.dp).height(26.dp).padding(4.dp).semantics{
                     contentDescription="Temperature trend "+temperatures.joinToString{m.temp(it)}
                 }){
                     val pts=temperatures.mapIndexed{i,t->Offset(size.width*i/temperatures.lastIndex,
@@ -250,13 +247,24 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                         }
                     }
                     drawPath(path,color,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(),cap=StrokeCap.Round))
-                    drawCircle(color,3.6.dp.toPx(),pts.first())
-                    drawCircle(color,3.6.dp.toPx(),pts.last())
+                    drawCircle(color,3.dp.toPx(),pts.first())
+                    drawCircle(color,4.dp.toPx(),pts.last())
+                    drawCircle(accent,2.dp.toPx(),pts.last())
                 }
             }
         }
-        Crossfade(note,animationSpec=tween(if(motion)170 else 0),label="Forecast summary"){summary->
-            Heavy(summary,15,Modifier.padding(top=8.dp),color,4)
+        Spacer(Modifier.height(9.dp))
+        Crossfade(headline to detail,animationSpec=tween(if(motion)170 else 0),label="Forecast summary"){(summary,rain)->
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Box(Modifier.size(38.dp).background(color,capsule),contentAlignment=Alignment.Center){
+                    if(end==null)Icon(Icons.Default.Schedule,null,tint=accent)
+                    else Sky(end.code,!end.daylight,30)
+                }
+                Column(Modifier.weight(1f).padding(start=10.dp)){
+                    Heavy(summary,15,color=color,lines=2)
+                    Heavy(rain,13,color=color.copy(.82f),lines=2)
+                }
+            }
         }
     }
 }

@@ -46,7 +46,7 @@ try:
         time.sleep(1)
     tap("Light")
     tap("Today")
-    if any(n.get("text")=="Wind" for n in dump().iter()): tap("Wind")
+
     def verify_city(city):
         labels=[n.get("text") for n in dump().iter() if n.get("text")]
         print("Checking selected city",city,labels)
@@ -66,6 +66,26 @@ try:
     time.sleep(1)
     verify_city("Erbil")
     (out/"light.png").write_bytes(adb("exec-out","screencap","-p"))
+    def city_button():
+        node = next(n for n in dump().iter() if "New city" in n.get("content-desc",""))
+        x,y,a,b = map(int,re.findall(r"\d+",node.get("bounds")))
+        return x,y,a,b
+    x,y,a,b = city_button()
+    assert a-x > (b-y)*1.5, (x,y,a,b)
+    adb("shell","input","swipe",width//3,int(height*.76),width//3,int(height*.34),700)
+    time.sleep(.6)
+    x,y,a,b = city_button()
+    assert abs((a-x)-(b-y)) < 5, (x,y,a,b)
+    (out/"compact.png").write_bytes(adb("exec-out","screencap","-p"))
+    adb("shell","input","swipe",width//3,int(height*.43),width//3,int(height*.52),450)
+    time.sleep(.5)
+    x,y,a,b = city_button()
+    assert a-x > (b-y)*1.5, (x,y,a,b)
+    adb("shell","input","tap",(x+a)//2,(y+b)//2)
+    time.sleep(1)
+    assert any(n.get("text")=="Add a city" for n in dump().iter())
+    adb("shell","input","keyevent","KEYCODE_BACK")
+    time.sleep(1)
     for _ in range(6):
         labels=[n.get("text") for n in dump().iter()]
         if "Sunrise" in labels and "Sunset" in labels:

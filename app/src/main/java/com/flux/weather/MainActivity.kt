@@ -44,7 +44,9 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.material.icons.rounded.Add
 
 class MainActivity:ComponentActivity(){
     private val m by viewModels<Model>()
@@ -118,9 +120,38 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
         }
     }
 }
-@Composable fun AppIcon(size:Int){
-    Box(Modifier.size(size.dp).background(cs.primaryContainer,CircleShape).clip(CircleShape),contentAlignment=Alignment.Center){
-        Icon(painterResource(R.drawable.weather_mono),"Flux Weather",Modifier.fillMaxSize().scale(1.52f),tint=cs.onPrimaryContainer)
+// Flux Notes uses the light primary tone even when the surrounding UI is light.
+val fluxAccent=staticCompositionLocalOf{Color(0xffc1cad6)}
+val fluxInk=Color(0xff1c1c1e)
+
+@Composable fun AppIcon(){
+    // The launcher vector includes adaptive-icon safe margins. Size the visible glyph to 38 dp.
+    Box(Modifier.size(38.dp),contentAlignment=Alignment.Center){
+        Icon(painterResource(R.drawable.weather_mono),"Flux Weather",
+            Modifier.requiredSize(74.dp).offset(y=(-1).dp),tint=if(cs.surface.luminance()<.5f)fluxAccent.current else cs.primary)
+    }
+}
+
+@Composable private fun NewCityButton(compact:Boolean,open:()->Unit){
+    val progress by animateFloatAsState(
+        targetValue=if(compact)0f else 1f,
+        animationSpec=if(animations.current)tween(210,easing=FastOutSlowInEasing) else snap(),
+        label="New city width")
+    val extra=84.dp*LocalDensity.current.fontScale.coerceIn(1f,1.8f)
+    val shape=RoundedCornerShape(18.dp+5.dp*progress)
+    val tick=haptics.current
+    // Hold the trailing edge still while the leading edge and plus slide together.
+    Box(Modifier.width(56.dp+extra).height(56.dp),contentAlignment=Alignment.CenterEnd){
+        Box(Modifier.width(56.dp+extra*progress).fillMaxHeight().shadow(5.dp,shape).clip(shape)
+            .background(fluxAccent.current).semantics(mergeDescendants=true){
+                contentDescription="New city"
+                stateDescription=if(compact)"Collapsed" else "Expanded"
+            }.clickable(role=Role.Button){tick();open()},contentAlignment=Alignment.CenterStart){
+            Icon(Icons.Rounded.Add,null,Modifier.padding(start=16.dp).size(24.dp),tint=fluxInk)
+            if(progress>0f)Text("New city",Modifier.offset(x=48.dp).wrapContentWidth(Alignment.Start,unbounded=true)
+                .graphicsLayer{alpha=((progress-.22f)/.78f).coerceIn(0f,1f)}
+                .clearAndSetSemantics{},color=fluxInk,fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
+        }
     }
 }
 
@@ -149,6 +180,13 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
 @Composable fun Flux(m:Model){
     val context=LocalContext.current
     val dark=if(m.theme==0)isSystemInDarkTheme() else m.theme!=1
+    val accent=remember(context,m.dynamic,LocalConfiguration.current){
+        when{
+            !m.dynamic->Color(0xffc1cad6)
+            Build.VERSION.SDK_INT>=31->dynamicDarkColorScheme(context).primary
+            else->Color(0xffbbd1ff)
+        }
+    }
     val base=if(m.dynamic&&Build.VERSION.SDK_INT>=31){
         if(dark)dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }else if(dark)evergreen else paper
@@ -178,15 +216,35 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
         if(m.tab!=pager.settledPage)tick()
         m.tab=pager.settledPage
     }
-    CompositionLocalProvider(animations provides enabled,haptics provides tick){
+    CompositionLocalProvider(animations provides enabled,haptics provides tick,fluxAccent provides accent){
         MaterialTheme(colorScheme=colors){
             BackHandler(m.tab!=0 && m.sheet.isEmpty()){go(0)}
             val scrolls=List(4){rememberScrollState()}
-            Scaffold(snackbarHost={SnackbarHost(snackbar)},bottomBar={Dock(pager,::go)}){padding->
+            val today=scrolls[0]
+            var compact by rememberSaveable{mutableStateOf(false)}
+            val scrollListener=remember(today){
+                object:NestedScrollConnection{
+                    override fun onPreScroll(available:Offset,source:NestedScrollSource):Offset{
+                        if(source==NestedScrollSource.UserInput && available.y>0f)compact=false
+                        return Offset.Zero
+                    }
+                    override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource):Offset{
+                        if(source==NestedScrollSource.UserInput && consumed.y<0f)compact=true
+                        return Offset.Zero
+                    }
+                }
+            }
+            LaunchedEffect(m.place.key){today.scrollTo(0);compact=false}
+            Scaffold(snackbarHost={SnackbarHost(snackbar)},bottomBar={Dock(pager,::go)},
+                floatingActionButton={
+                    if(pager.currentPage==0 && m.cities.size<16){
+                        NewCityButton(compact && today.canScrollBackward){m.sheet="places"}
+                    }
+                }){padding->
                 Column(Modifier.fillMaxSize().padding(padding).widthIn(max=740.dp),horizontalAlignment=Alignment.CenterHorizontally){
                     Row(Modifier.widthIn(max=740.dp).fillMaxWidth().padding(horizontal=16.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
-                        AppIcon(36)
-                        Spacer(Modifier.width(10.dp))
+                        AppIcon()
+                        Spacer(Modifier.width(9.dp))
                         BoxWithConstraints(Modifier.weight(1f)){
                             val page=listOf("weather","forecast","radar","menu")[pager.currentPage]
                             val room=maxWidth.value/LocalDensity.current.fontScale
@@ -207,7 +265,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                                 scaleX=1f-distance*.035f
                                 scaleY=scaleX
                             }
-                        }.verticalScroll(scrolls[tab]).padding(horizontal=15.dp)){
+                        }.then(if(tab==0)Modifier.nestedScroll(scrollListener) else Modifier).verticalScroll(scrolls[tab]).padding(horizontal=15.dp)){
                             if(tab==0){
                                 m.data?.let{AtAGlance(m,it)}
                                 Hero(m)
@@ -228,7 +286,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                                 2 -> if(pager.currentPage==2 || m.tab==2)key(m.place.key){Radar(m)}
                                 else -> Menu(m)
                             }
-                            Spacer(Modifier.height(22.dp))
+                            Spacer(Modifier.height(if(tab==0)94.dp else 22.dp))
                         }
                     }
                 }
