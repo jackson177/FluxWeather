@@ -64,6 +64,11 @@ try:
             assert any(n.get("content-desc")=="Show rich cards" for n in dump().iter())
             (out/"dense.png").write_bytes(adb("exec-out","screencap","-p"))
             tap("Show rich cards")
+            for i in range(5):
+                adb("shell","input","swipe",width//2,int(height*.78),width//2,int(height*.30),600)
+                time.sleep(.7)
+                if i in (0,4):
+                    (out/("stack-top.png" if i==0 else "stack-end.png")).write_bytes(adb("exec-out","screencap","-p"))
         if tab=="Radar":
             tap("Wind")
             (out/"wind.png").write_bytes(adb("exec-out","screencap","-p"))
@@ -74,6 +79,20 @@ try:
             time.sleep(1)
             assert any(n.get("text","").startswith("Pin ·") for n in dump().iter())
             (out/"pin.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Point forecast")
+            assert any(n.get("text")=="Pinned forecast" for n in dump().iter())
+            tap("Humidity")
+            (out/"point.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Close point forecast")
+            tap("Map layers")
+            (out/"options.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Precipitation")
+            tap("Done")
+            assert any(n.get("text")=="Precipitation" for n in dump().iter())
+            (out/"amount.png").write_bytes(adb("exec-out","screencap","-p"))
+            adb("shell","input","swipe",5,int(height*.78),5,int(height*.42),650)
+            time.sleep(1)
+            (out/"area.png").write_bytes(adb("exec-out","screencap","-p"))
     if not any(n.get("text")=="Light" for n in dump().iter()):
         adb("shell","input","swipe",width//2,int(height*.74),width//2,int(height*.41),650)
         time.sleep(1)

@@ -42,6 +42,8 @@ private val ramps=mapOf(
     1 to Ramp(-10f,50f,listOf(0xff554ab8,0xff2766d3,0xff08bacc,0xff69d580,0xffffc632,0xfff56323,0xffc21a53).map{Color(it)}),
     2 to Ramp(0f,100f,listOf(0xff3287ca,0xff7eabc8,0xffb6c6d9,0xffedf4ff,0xffffffff).map{Color(it)}),
     3 to Ramp(0f,60f,listOf(0xff245ab3,0xff007e91,0xff10c8a0,0xffffb92d,0xffd62b63).map{Color(it)}),
+    5 to Ramp(0f,100f,listOf(0xfffbb553,0xffffdf8f,0xff67ccba,0xff1697b3,0xff374ca9).map{Color(it)}),
+    6 to Ramp(0f,10f,listOf(0xffb5ebee,0xff26cbbb,0xff1589df,0xff5448bf,0xff902082).map{Color(it)}),
     4 to Ramp(0f,100f,listOf(0xffbbefe3,0xff45dec1,0xff00a5e7,0xff2850db,0xff49289d).map{Color(it)})
 )
 
@@ -50,6 +52,7 @@ private val ramps=mapOf(
     fun value(v:Float)=when(layer){
         1->m.temp(v.toDouble())
         3->m.wind(v.toDouble())
+        6->amount(v.toDouble(),m.miles)
         else->"${v.toInt()}%"
     }
     Row(Modifier.fillMaxWidth().padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
@@ -78,7 +81,7 @@ private fun raster(values:FloatArray,layer:Int):ImageBitmap{
                 fraction=(fraction+texture*4*fraction*(1-fraction)).coerceIn(0f,1f)
                 .44f+fraction*.45f
             }
-            4->.12f+.72f*fraction
+            4,6->.12f+.72f*fraction
             3->.68f
             else->.70f
         }
@@ -118,12 +121,7 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
     val field=remember(readings,layer){
         FloatArray(readings.size){i->
             val r=readings[i]
-            when(layer){
-                1->r.temp.toFloat()
-                2->r.clouds.toFloat()
-                3->r.wind.toFloat()
-                else->if(r.chance<0)Float.NaN else r.chance.toFloat()
-            }
+            r.mapValue(layer)?.toFloat()?:Float.NaN
         }
     }
     val bitmap by produceState<ImageBitmap?>(null,field){
@@ -140,7 +138,7 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
             Offset(interpolate(x,u,v),interpolate(y,u,v))
         }
     }
-    val phase=if(motion && (layer==3||layer==4))
+    val phase=if(motion && (layer==3||layer==4||layer==6))
         rememberInfiniteTransition(label="Weather motion").animateFloat(0f,1f,
             infiniteRepeatable(tween(4200,easing=LinearEasing)),label="Flow") else remember{mutableFloatStateOf(.45f)}
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()){
@@ -149,7 +147,7 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
             val w=size.width
             bitmap?.let{drawImage(it,dstSize=IntSize(w.roundToInt(),size.height.roundToInt()),alpha=opacity,filterQuality=FilterQuality.Medium)}
             lines.forEach{drawLine(Color.White.copy(.70f*opacity),it.start*w,it.end*w,1.15.dp.toPx(),StrokeCap.Round)}
-            if(layer==3 || layer==4){
+            if(layer==3 || layer==4 || layer==6){
                 val t=phase.value
                 for(i in flow.indices){
                     val x=(i%11+.5f)/11
@@ -160,7 +158,7 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
                     val wind=layer==3
                     val speed=flow[i].getDistance()
                     if(wind && speed<1f)continue
-                    if(!wind && local<=((i*37)%100))continue
+                    if(!wind && local*(if(layer==6)10f else 1f)<=((i*37)%100))continue
                     val dir=if(wind)flow[i]/speed else Offset(-.30f,.954f)
                     val loops=if(wind)(1+speed/10).toInt().coerceAtMost(6) else 5
                     val fraction=(i*.618034f+t*loops)%1f
@@ -182,11 +180,12 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
         // Anchor sparse glyphs at their sampled coordinates, leaving the pin clear.
         for(i in if(compact)listOf(11,13) else listOf(6,8,16,18)){
             val r=readings[i]
-            val value=when(layer){1->m.temp(r.temp);2->chance(r.clouds);3->m.wind(r.wind);else->chance(r.chance)}
+            val value=r.mapLabel(layer,m)
             Column(Modifier.align(Alignment.Center).absoluteOffset(side*(i%GRID/4f-.5f),side*(i/GRID/4f-.5f)),
                 horizontalAlignment=Alignment.CenterHorizontally){
                 if(layer==1)Sky(r.code,r.night,33)
                 if(layer==2 && r.clouds>=10)Sky(if(r.clouds>70)3 else 2,r.night,24+r.clouds/5)
+                if(layer==6 && r.mm>0)Sky(r.code,r.night,32)
                 if(layer==4 && r.chance>=25)Sky(if(r.chance>=70)65 else 61,r.night,32)
                 if(labels)Heavy(value,13,Modifier.background(Color(0xd51a2535),capsule).padding(horizontal=8.dp,vertical=3.dp),Color.White)
             }

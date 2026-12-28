@@ -180,7 +180,7 @@ private fun fetchField(view:Camera,force:Boolean=false):List<Site>{
 
 private fun samples(points:List<World>,w:Weather)=points.mapIndexed{n,p->
     Site(p,w.upcoming().take(12).mapIndexed{i,h->
-        Reading(h.time.atZone(w.zone).toEpochSecond(),h.temp+(n%5-2)*1.8+(n/5-2)*2.2,(i*7+n*4)%100,h.wind+n,270+n*4,(i*7+n*4)%100,0.0,w.humidity,h.code,!h.daylight)
+        Reading(h.time.atZone(w.zone).toEpochSecond(),h.temp+(n%5-2)*1.8+(n/5-2)*2.2,(i*7+n*4)%100,h.wind+n,270+n*4,(i*7+n*4)%100,((i*7+n*4)%100-55).coerceAtLeast(0)/10.0,(w.humidity+n-12).coerceIn(0,100),h.code,!h.daylight)
     })
 }
 
@@ -193,45 +193,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     return if(miles)formatNumber(km*.621371)+" mi" else formatNumber(km)+" km"
 }
 
-@Composable private fun PinDetails(m:Model,site:Site,hour:Int,zone:ZoneId,selected:Boolean,onHour:(Int)->Unit){
-    val reading=site.hours[hour.coerceIn(site.hours.indices)]
-    val title=if(selected)m.place.name else String.format(Locale.US,"%.3f°, %.3f°",site.point.lat,site.point.lon)
-    val ink=cs.onSecondaryContainer
-    Column(Modifier.fillMaxWidth().padding(top=10.dp).background(cs.secondaryContainer,tile).padding(15.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Sky(reading.code,reading.night,48)
-            Column(Modifier.weight(1f).padding(horizontal=9.dp)){
-                Heavy(title,16,color=ink)
-                Heavy("Forecast · "+timeLabel(reading.time,zone),13,color=ink)
-            }
-            Heavy(m.temp(reading.temp),30,color=ink)
-        }
-        Spacer(Modifier.height(10.dp))
-        val amount=if(reading.mm.isFinite())" · ${formatNumber(reading.mm)} mm" else ""
-        listOf(Icons.Default.WaterDrop to "${chance(reading.chance)} precipitation$amount",
-            Icons.Default.Air to "${m.wind(reading.wind)} from ${direction(reading.bearing)}",
-            Icons.Default.Cloud to "${reading.clouds}% clouds · ${reading.humidity}% humidity").forEach{(icon,line)->
-            Row(Modifier.padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
-                Icon(icon,null,Modifier.size(18.dp),ink)
-                Heavy(line,14,Modifier.padding(start=8.dp),ink,2)
-            }
-        }
-        Heavy("Precipitation chance · next 12h",15,Modifier.padding(top=13.dp),ink)
-        Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-            site.hours.forEachIndexed{i,h->
-                val time=timeLabel(h.time,zone)
-                Column(Modifier.weight(1f).clip(capsule).clickable{onHour(i)}.semantics{contentDescription="$time · ${chance(h.chance)}"},
-                    horizontalAlignment=Alignment.CenterHorizontally){
-                    Box(Modifier.fillMaxWidth().height(45.dp).background(ink.copy(.09f),capsule),contentAlignment=Alignment.BottomCenter){
-                        if(h.chance>=0)Box(Modifier.fillMaxWidth().fillMaxHeight(max(.06f,h.chance/100f)).background(if(i==hour)ink else ink.copy(.52f),capsule))
-                    }
-                    Heavy(if(i%2==0)time.take(2) else " ",10,color=ink)
-                }
-            }
-        }
-    }
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Radar(m:Model){
     val home=remember(m.place.key){World.at(m.place)}
     val zone=m.data?.zone?:ZoneOffset.UTC
@@ -244,6 +206,9 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     val externalRefresh = m.refreshVersion
     var previousRefresh by remember{mutableIntStateOf(externalRefresh)}
     var expanded by remember{mutableStateOf(false)}
+    var options by remember{mutableStateOf(false)}
+    var inspect by remember{mutableStateOf(false)}
+    var rate by rememberSaveable{mutableIntStateOf(0)}
     var playing by remember{mutableStateOf(false)}
     LaunchedEffect(externalRefresh){
         if(previousRefresh!=externalRefresh){
@@ -319,15 +284,15 @@ private fun scaleText(c:Camera,miles:Boolean):String{
         detailError=false
         delay(220)
         try{
-            detail=if(m.sample)samples(listOf(pin),requireNotNull(m.data)).first()
+            detail=if(m.sample)samples(gridPoints(camera),requireNotNull(m.data)).minBy{abs(it.point.x-pin.x)+abs(it.point.y-pin.y)}.copy(point=pin)
                 else withContext(Dispatchers.IO){pointForecast(listOf(pin)).first()}
         }catch(e:CancellationException){throw e}
         catch(_:Exception){detailError=true}
     }
-    LaunchedEffect(playing,pos,frameCount,rainReady,rain){
+    LaunchedEffect(playing,pos,frameCount,rainReady,rain,rate){
         if(playing && frameCount>1 && (!rain || rainReady!=null)){
             if(rain && rainReady==false){playing=false;return@LaunchedEffect}
-            delay(if(pos==frameCount-1)1400 else 850)
+            delay((if(pos==frameCount-1)1400L else 850L)*listOf(2L,1L,4L)[rate]/2)
             seek((pos+1)%frameCount)
         }
     }
@@ -354,7 +319,6 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             if(!moved){
                 pin=camera.point(down.position.x/size.width-.5f,down.position.y/size.height-.5f)
                 playing=false
-                hour=0
                 tick()
             }
         }
@@ -362,11 +326,18 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     val panel:@Composable ()->Unit={
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Heavy(m.place.name,20,Modifier.weight(1f),lines=2)
+            FilledTonalIconButton({playing=false;options=true}){Icon(Icons.Default.Layers,"Map layers")}
             IconButton({playing=false;refresh++}){Icon(Icons.Default.Refresh,"Refresh weather layers")}
             IconButton({camera=Camera(home,8.0);pin=home;playing=false;hour=0}){Icon(Icons.Default.MyLocation,"Recenter")}
             IconButton({expanded=!expanded}){Icon(if(expanded)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(expanded)"Close large map" else "Expand map")}
         }
-        Seg(layers,if(layer==4)0 else layer){autoSelect=false;fallback=false;playing=false;layer=it}
+        Seg(layers,when(layer){4->0;5,6->-1;else->layer}){autoSelect=false;fallback=false;playing=false;layer=it}
+        if(layer>=5){
+            Row(Modifier.fillMaxWidth().padding(top=7.dp).clip(capsule).background(cs.primaryContainer).springTap{playing=false;options=true}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Heavy(mapNames[layer],15,Modifier.weight(1f),cs.onPrimaryContainer)
+                Icon(Icons.Default.ExpandMore,null,tint=cs.onPrimaryContainer)
+            }
+        }
         if(layer==0 || layer==4){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 TextButton({autoSelect=false;fallback=false;playing=false;layer=0}){Text(if(rain)"✓ Radar history" else "Radar history")}
@@ -412,17 +383,27 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                     detailError->"Point forecast unavailable"
                     h==null->"Loading point…"
                     else->"Pin · ${timeLabel(h.time,zone)} · "+when(layer){
+                        5,6->h.mapLabel(layer,m)
                         2->"${h.clouds}% cloud"
                         3->"${m.wind(h.wind)} ${direction(h.bearing)}"
                         else->"${m.temp(h.temp)} · ${chance(h.chance)} rain"
                     }
                 }
-                Heavy(note,13,Modifier.align(Alignment.TopCenter).padding(top=8.dp).background(cs.primary,capsule).padding(horizontal=10.dp,vertical=6.dp),cs.onPrimary)
+                Heavy(note,13,Modifier.align(Alignment.TopCenter).padding(top=8.dp).clip(capsule).background(cs.primary).springTap{playing=false;inspect=true}.padding(horizontal=10.dp,vertical=6.dp),cs.onPrimary)
             }
             val stamp=instant?.let{timeLabel(it,zone)}?:"—"
             val badge=if(rain)"Radar" else if(layer==4)"Rain forecast" else "Forecast"
             if(pin==home)Heavy("$badge  $stamp",14,Modifier.padding(10.dp).background(cs.surface.copy(.94f),capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onSurface)
-            if(rain)Column(Modifier.align(Alignment.CenterEnd).padding(end=6.dp).background(cs.surface.copy(.94f),capsule)){
+            val reading=detail?.hours?.getOrNull(hour)
+            if(reading!=null){
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom=32.dp).clip(capsule).background(cs.surface.copy(.96f))
+                    .springTap{playing=false;inspect=true}.padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Sky(reading.code,reading.night,26)
+                    Heavy(" "+(if(rain)"Forecast · "+timeLabel(reading.time,zone)+"  " else "")+m.temp(reading.temp)+"  ·  "+chance(reading.chance)+" rain",13,color=cs.onSurface)
+                    Icon(Icons.Default.ChevronRight,"Point forecast",Modifier.size(19.dp),cs.primary)
+                }
+            }
+            Column(Modifier.align(Alignment.CenterEnd).padding(end=6.dp).background(cs.surface.copy(.94f),capsule)){
                 IconButton({camera=camera.magnify(2f,0f,0f);playing=false},enabled=camera.zoom<12){Icon(Icons.Default.Add,"Zoom in")}
                 IconButton({camera=camera.magnify(.5f,0f,0f);playing=false},enabled=camera.zoom>3){Icon(Icons.Default.Remove,"Zoom out")}
             }
@@ -436,7 +417,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             }
             if(basemap==null || (rain && scan!=null && rainReady==null) || (!rain && points.isEmpty() && !forecastError))
                 CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp))
-            if(!rain && loading && points.isNotEmpty())LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+            if(!rain && loading && points.isNotEmpty())Box(Modifier.align(Alignment.TopCenter)){RefreshWave(true,1f,animations.current)}
             val error=when{
                 m.sample && rain->"Sample mode · No radar history"
                 rain && scanError->"Radar update failed"
@@ -446,17 +427,10 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 rain && coverage==false->"No radar coverage at center"
                 else->null
             }
-            if(error!=null)Heavy(error,12,Modifier.align(Alignment.BottomCenter).padding(bottom=37.dp).background(cs.errorContainer,capsule).padding(9.dp),cs.onErrorContainer)
+            if(error!=null)Heavy(error,12,Modifier.align(Alignment.BottomCenter).padding(bottom=74.dp).background(cs.errorContainer,capsule).padding(9.dp),cs.onErrorContainer)
         }
-        Row(Modifier.fillMaxWidth().padding(top=8.dp).background(cs.surfaceContainer,tile).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
-            FilledIconButton({playing=!playing;tick()},enabled=frameCount>1){
-                Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pause" else "Play timeline")
-            }
-            Slider(pos.toFloat(),{playing=false;seek(it.roundToInt())},Modifier.weight(1f),enabled=frameCount>1,
-                valueRange=0f..max(1,frameCount-1).toFloat(),steps=max(0,frameCount-2))
-            TextButton({playing=false;seek(if(rain)max(0,frameCount-1) else 0)},enabled=frameCount>0){Text(if(rain)"Latest" else "Now")}
-        }
-        if(pin!=home && instant!=null)Sub((if(rain)"Radar" else "Map forecast")+" · "+timeLabel(instant,zone))
+        val times=if(rain)scans.map{it.time} else points.firstOrNull()?.hours?.map{it.time}.orEmpty()
+        MapPlayer(times,zone,pos,playing,rain,rate,{rate=(rate+1)%3},{playing=!playing;tick()},{playing=false;seek(it)})
         if(rain){
             Row(Modifier.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                 Sub("Light")
@@ -466,35 +440,37 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             Sub("RainViewer · Past radar · ${zone.id}")
             if(coverage==false || scanError)TextButton({autoSelect=false;fallback=false;playing=false;layer=4}){Text("Show rain chance instead")}
             Sub("Shaded areas lack coverage. Zooming closer enlarges the radar pixels.")
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Heavy("Opacity ${(opacity*100).roundToInt()}%",14)
-                Slider(opacity,{opacity=it},Modifier.weight(1f).padding(start=12.dp),valueRange=.15f..1f)
-            }
         }else{
-            val units=when(layer){1->if(m.fahrenheit)"°F" else "°C";2->"cloud cover %";4->"rain chance %";else->if(m.miles)"mph" else "km/h"}
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Sub("12h forecast · $units · ${zone.id}",Modifier.weight(1f))
-                IconButton({camera=camera.magnify(.5f,0f,0f);playing=false},enabled=camera.zoom>3){Icon(Icons.Default.Remove,"Zoom out")}
-                IconButton({camera=camera.magnify(2f,0f,0f);playing=false},enabled=camera.zoom<12){Icon(Icons.Default.Add,"Zoom in")}
-            }
+            Section(mapNames[layer]){Sub("12h · ${zone.id}")}
             ForecastScale(layer,m)
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Icon(Icons.Default.Layers,"Layer opacity")
-                Slider(intensity,{intensity=it},Modifier.weight(1f).padding(horizontal=8.dp),valueRange=.15f..1f)
-                TextButton({labels=!labels}){Text(if(labels)"Hide values" else "Show values")}
-            }
             Sub(when(layer){
-                1->"Temperature shading · Lines every "+(if(m.fahrenheit)"3.6°F" else "2°C")
+                1->"Temperature contours every "+(if(m.fahrenheit)"3.6°F" else "2°C")
                 2->"Brighter areas have more cloud cover."
-                3->"Arrows show where the wind is blowing."
+                3->"Arrows point downwind."
+                5->"Relative humidity · deeper blues mean more moisture."
+                6->"Precipitation total for the preceding hour, including melted snow."
                 else->"Shading shows precipitation probability."
             })
+            if(!loading && sampledAt==camera && points.isNotEmpty()){
+                AreaRange(m,points,hour,layer){site->pin=site.point;playing=false;tick()}
+            }
             if(layer==4 && fallback && camera.focus==home)Sub("Radar unavailable here · Showing forecast probability.")
             Sub("Illustrated forecast from 25 model points · Tap for local values.")
         }
-        Sub("Tap to inspect a point · Pinch to zoom")
-        detail?.let{site->PinDetails(m,site,hour,zone,pin==home){hour=it;playing=false}}
-            ?:if(detailError)TextButton({refresh++}){Text("Retry point forecast")} else LinearProgressIndicator(Modifier.fillMaxWidth())
+        Section(if(pin==home)m.place.name else "Pinned location"){
+            if(pin!=home)TextButton({camera=Camera(home,8.0);pin=home;playing=false}){Text("Clear pin")}
+        }
+        detail?.let{site->
+            PointSummary(m,site,hour,zone,{hour=it;playing=false},{playing=false;inspect=true})
+        }?:if(detailError)TextButton({refresh++}){Text("Retry point forecast")} else RefreshWave(true,1f,animations.current)
+        Sub("Tap the map to pin · Pinch to zoom · Layers for opacity",Modifier.padding(vertical=10.dp))
+        if(options || inspect)ModalBottomSheet(onDismissRequest={options=false;inspect=false},
+            sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=cs.surfaceContainerLow,tonalElevation=0.dp){
+            if(options)MapOptions(layer,labels,if(rain)opacity else intensity,
+                {autoSelect=false;fallback=false;layer=it},{labels=!labels},{if(rain)opacity=it else intensity=it},{options=false})
+            else detail?.let{site->PointPanel(m,site,hour,zone,pin==home,layer,{hour=it},{inspect=false})}
+                ?:if(detailError)TextButton({refresh++}){Text("Retry point forecast")} else RefreshWave(true,1f,animations.current)
+        }
         Source("© OpenStreetMap contributors","https://www.openstreetmap.org/copyright")
         Source("RainViewer","https://www.rainviewer.com/")
         Source("Open-Meteo","https://open-meteo.com/")

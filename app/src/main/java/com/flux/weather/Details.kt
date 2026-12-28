@@ -143,8 +143,10 @@ internal fun Report.plot(week:Boolean):List<PlotPoint>{
 }
 
 @Composable internal fun WeatherPlot(series:List<PlotPoint>,aggregation:String,title:String,week:Boolean,
-    initial:Int=0,format:(Double?)->String){
-    var index by remember(series,title){mutableIntStateOf(initial.coerceIn(0,max(0,series.lastIndex)))}
+    initial:Int=0,onSelect:((Int)->Unit)?=null,format:(Double?)->String){
+    var localIndex by remember(series,title){mutableIntStateOf(initial.coerceIn(0,max(0,series.lastIndex)))}
+    val index=if(onSelect==null)localIndex else initial
+    fun select(i:Int){localIndex=i;onSelect?.invoke(i)}
     val range=series.mapNotNull{it.value}
     val accent=cs.primary
     if(range.isNotEmpty()){
@@ -157,11 +159,11 @@ internal fun Report.plot(week:Boolean):List<PlotPoint>{
         }
         val floor=range.min()
         val span=(range.max()-floor).coerceAtLeast(.01)
-        fun pick(x:Float,width:Int){index=(x/width.coerceAtLeast(1)*(series.size-1)).roundToInt().coerceIn(series.indices)}
+        fun pick(x:Float,width:Int){select((x/width.coerceAtLeast(1)*(series.size-1)).roundToInt().coerceIn(series.indices))}
         Canvas(Modifier.fillMaxWidth().height(140.dp).padding(horizontal=9.dp,vertical=14.dp)
             .semantics{
                 contentDescription="Inspect ${title}. ${series[index].label}, ${format(series[index].value)}"
-                setProgress{index=it.roundToInt().coerceIn(series.indices);true}
+                setProgress{select(it.roundToInt().coerceIn(series.indices));true}
             }.progressSemantics(index.toFloat(),0f..max(1,series.lastIndex).toFloat(),max(0,series.size-2))
             .pointerInput(series){detectTapGestures{pick(it.x,size.width)}}
             .pointerInput(series){detectHorizontalDragGestures{change,_->change.consume();pick(change.position.x,size.width)}}){

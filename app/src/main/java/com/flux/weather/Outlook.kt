@@ -157,7 +157,7 @@ private fun Day.caption(w:Weather)=when{
         val moving=animations.current
         val a by animateFloatAsState(if(mode==0)((d.low-lower)/span).toFloat() else 0f,tween(if(moving)230 else 0),label="Start")
         val b by animateFloatAsState(if(peak==null)0f else ((peak-lower)/span).toFloat().coerceIn(0f,1f),tween(if(moving)230 else 0),label="End")
-        Column(Modifier.fillMaxWidth().padding(bottom=5.dp).clip(ends(i,days.size)).background(if(i==index)cs.surfaceContainerHigh else cs.surfaceContainer)
+        Column(Modifier.fillMaxWidth().padding(bottom=5.dp).clip(stackShape(i,days.size)).background(if(i==index)cs.surfaceContainerHigh else cs.surfaceContainer)
             .springTap{show(i)}.then(if(moving)Modifier.animateContentSize(tween(210)) else Modifier).padding(horizontal=14.dp,vertical=12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Sky(d.code,false,if(compact)32 else 43)
@@ -241,7 +241,7 @@ private fun Day.caption(w:Weather)=when{
             val part=data.period(i)
             if(part.isNotEmpty()){
                 val h=part[part.size/2]
-                Row(Modifier.fillMaxWidth().padding(bottom=4.dp).background(cs.surfaceContainer,ends(i,4)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().padding(bottom=4.dp).background(cs.surfaceContainer,stackShape(i,4)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                     Sky(h.code,!h.daylight,37)
                     Column(Modifier.weight(1f).padding(horizontal=9.dp)){
                         Heavy(title,15)
@@ -298,4 +298,10 @@ private fun Day.caption(w:Weather)=when{
         }
         Sub("Local time · Moon phase estimated at noon. Dashes indicate missing data.",Modifier.padding(top=10.dp))
     }
+}
+
+internal fun stackShape(i:Int,count:Int):RoundedCornerShape {
+    val top=if(i==0)26.dp else 7.dp
+    val bottom=if(i==count-1)26.dp else 7.dp
+    return RoundedCornerShape(top,top,bottom,bottom)
 }
