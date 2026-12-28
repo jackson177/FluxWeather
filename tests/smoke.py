@@ -113,6 +113,29 @@ try:
         time.sleep(.8)
     assert "Sunrise" in labels and "Sunset" in labels, labels
     (out/"conditions.png").write_bytes(adb("exec-out","screencap","-p"))
+    def reveal(title):
+        for _ in range(14):
+            node=next((n for n in dump().iter() if n.get("text")==title),None)
+            if node is not None:
+                x,y,a,b=map(int,re.findall(r"\d+",node.get("bounds")))
+                if height*.16 < y < height*.64:
+                    return
+            adb("shell","input","swipe",int(width*.025),int(height*.70),int(width*.025),int(height*.43),650)
+            time.sleep(.6)
+        raise AssertionError(title)
+    reveal("UV index")
+    (out/"cards.png").write_bytes(adb("exec-out","screencap","-p"))
+    tap("UV index")
+    (out/"uv.png").write_bytes(adb("exec-out","screencap","-p"))
+    tap("7 days")
+    assert any(n.get("text")=="Daily peak" for n in dump().iter())
+    (out/"week.png").write_bytes(adb("exec-out","screencap","-p"))
+    tap("Close details")
+    reveal("Air quality")
+    (out/"air.png").write_bytes(adb("exec-out","screencap","-p"))
+    reveal("Outdoor planner")
+    tap("Cycle")
+    (out/"plan.png").write_bytes(adb("exec-out","screencap","-p"))
     adb("shell","cmd","uimode","night","yes")
     adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.WidgetCheck")
     time.sleep(3)

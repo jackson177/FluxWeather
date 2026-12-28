@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import java.time.*
+import kotlin.math.*
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.CachePolicy
@@ -37,6 +38,14 @@ class Model(app:Application):AndroidViewModel(app) {
     var miles by mutableStateOf(prefs.getBoolean("miles",false))
     var motion by mutableStateOf(prefs.getBoolean("motion",true))
     var extra by mutableStateOf(prefs.getBoolean("extra",true))
+    internal var cardOrder by mutableStateOf(orderedCards(prefs.getString("cardOrder","").orEmpty()))
+    internal var hiddenCards by mutableStateOf(prefs.getStringSet("hiddenCards",emptySet()).orEmpty().toSet())
+    internal var wideCards by mutableStateOf(prefs.getStringSet("wideCards",emptySet()).orEmpty().toSet())
+    internal fun saveCards(){
+        prefs.edit().putString("cardOrder",cardOrder.joinToString(","){it.name})
+            .putStringSet("hiddenCards",hiddenCards).putStringSet("wideCards",wideCards)
+            .putBoolean("extra",extra).apply()
+    }
     var dynamic by mutableStateOf(prefs.getBoolean("paletteV2",true))
     var rain by mutableStateOf(prefs.getBoolean("rain",false))
     var dust by mutableStateOf(prefs.getBoolean("dust",false))
@@ -205,9 +214,18 @@ class Model(app:Application):AndroidViewModel(app) {
 internal fun example():Weather {
     val zone=ZoneId.of("Asia/Baghdad")
     val start=LocalDate.now(zone)
-    val hours=List(240){i->Hour(start.atStartOfDay().plusHours(i.toLong()),22.0-i%5,(i%5)*10,14.0,2,i%24 in 7..17)}
+    val hours=(-24 until 240).map{i->
+        val t=start.atStartOfDay().plusHours(i.toLong())
+        val sun=sin((t.hour-6)*PI/12).coerceAtLeast(0.0)
+        val rain=if(t.hour in 16..18)65 else (t.hour%5)*10
+        Hour(t,14+8*sun+sin(i/19.0),rain,14+5*sin(i*.45),if(rain>50)61 else 2,t.hour in 7..17,
+            Reading(73-30*sun,13+8*sun,7+4*sun,4*sun,1010+3*cos(i*.2),12+5*sin(i*.5),
+                if(rain>50)1.5 else 0.0,58+25*cos(i*.4),22.0,36.0,10.0,21+6*cos(i*.6),
+                38+11*cos(i*.25),9+5*sin(i*.3),6+2*sin(i*.3)))
+    }
     val days=List(10){ i->val date=start.plusDays(i.toLong())
         Day(date,24.0-i%4,12.0+i%3,listOf(2,0,61,3,1)[i%5],10+i%4*15,
             date.atTime(7,5).toString(),date.atTime(17,6).toString(),4.0,21.0)}
-    return Weather(start.atTime(12,0).atZone(zone).toInstant().toEpochMilli(),zone,22.0,21.0,2,false,14.0,310,43,1010,12.0,hours,days,Air(38,8,5))
+    return Weather(start.atTime(12,0).atZone(zone).toInstant().toEpochMilli(),zone,22.0,21.0,2,false,14.0,310,43,1010,12.0,hours,days,Air(38,8,5,"PM2.5"),
+        List(8){i->RainStep(start.atTime(12,0).plusMinutes((i+1)*15L),0.0)})
 }

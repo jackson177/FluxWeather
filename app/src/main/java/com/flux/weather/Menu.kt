@@ -140,7 +140,7 @@ import androidx.compose.ui.semantics.Role
     if(Build.VERSION.SDK_INT>=31)Setting("Wallpaper colors","Use your Material You palette",m.dynamic){m.dynamic=it;m.save()}
     Setting("Expressive motion","Spring feedback and transitions",m.motion){m.motion=it;m.save()}
     Setting("Haptic feedback","Light taps for swipes and selections",m.vibrate){m.vibrate=it;m.save()}
-    Setting("More conditions","Air quality, dust, moon and visibility",m.extra){m.extra=it;m.save()}
+    Setting("More conditions","Show the full set of customized weather cards",m.extra){m.extra=it;m.save()}
     Section("Units")
     Seg(listOf("Celsius °C","Fahrenheit °F"),if(m.fahrenheit)1 else 0){m.fahrenheit=it==1;m.save()}
     Spacer(Modifier.height(8.dp))

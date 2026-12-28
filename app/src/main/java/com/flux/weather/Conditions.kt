@@ -51,33 +51,7 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
         }
     }
     RadarPreview(m,w)
-    Section("Conditions"){IconButton({m.request=3}){Icon(Icons.Default.Tune,"Customize conditions")}}
-    val d=w.days.first()
-    Daylight(w,d)
-    Instruments(m,w)
-    val air=w.air
-    val phase=((w.local.toLocalDate().toEpochDay()-10962)/29.53059).let{it-floor(it)}
-    val moon=listOf("New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent")[(phase*8).roundToInt()%8]
-    val values=listOf(
-        Triple(Icons.Default.WbSunny,"UV peak",if(d.uv.isFinite())d.uv.toString() else "—"),
-        Triple(Icons.Default.Eco,"US AQI",air?.aqi?.toString()?:"—"),
-        Triple(Icons.Default.Grain,"Dust",air?.dust?.let{"$it µg/m³"}?:"—"),
-        Triple(Icons.Default.Visibility,"Visibility",if(w.visibility.isFinite())if(m.miles)"${(w.visibility*.621371).roundToInt()} mi" else "${w.visibility.roundToInt()} km" else "—"),
-        Triple(Icons.Default.Speed,"Pressure","${w.pressure} hPa"),
-        Triple(Icons.Default.DarkMode,"Moon phase",moon),
-        Triple(Icons.Default.BlurOn,"PM2.5",air?.pm?.let{"$it µg/m³"}?:"—"))
-    val visible=values.take(if(m.extra)values.size else 1)
-    visible.forEachIndexed{i,(icon,title,value)->
-        val a=if(i==0)28.dp else 6.dp
-        val b=if(i==visible.lastIndex)28.dp else 6.dp
-        Row(Modifier.fillMaxWidth().padding(bottom=3.dp).background(cs.surfaceContainer,RoundedCornerShape(a,a,b,b)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(icon,null,Modifier.background(if(i%2==0)cs.primaryContainer else cs.secondaryContainer,capsule).padding(8.dp),
-                if(i%2==0)cs.onPrimaryContainer else cs.onSecondaryContainer)
-            Heavy(title,15,Modifier.padding(start=10.dp).weight(1f),muted,2)
-            Heavy(value,17,Modifier.widthIn(max=170.dp),lines=2)
-        }
-    }
-    Sub("Open-Meteo · CAMS ENSEMBLE   /   — unavailable")
+    ConditionsBoard(m,w)
 }
 @Composable fun Forecast(m:Model,w:Weather){
     var mode by rememberSaveable{mutableIntStateOf(0)}
@@ -149,67 +123,3 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
     }
 }
 
-private fun daylightMinutes(start:String,end:String):Long?=runCatching{
-    Duration.between(LocalDateTime.parse(start),LocalDateTime.parse(end)).toMinutes().takeIf{it>0}
-}.getOrNull()
-
-@Composable private fun Daylight(w:Weather,d:Day){
-    val tone=cs.onTertiaryContainer
-    val length=daylightMinutes(d.sunrise,d.sunset)
-    val elapsed=daylightMinutes(d.sunrise,w.local.toLocalDateTime().toString())?:0L
-    val fraction=if(length==null)0f else (elapsed.toFloat()/length).coerceIn(0f,1f)
-    val motion=animations.current
-    val sweep=remember{Animatable(if(motion)0f else fraction)}
-    LaunchedEffect(fraction,motion){
-        if(motion)sweep.animateTo(fraction,tween(800)) else sweep.snapTo(fraction)
-    }
-    Column(Modifier.fillMaxWidth().background(cs.tertiaryContainer,RoundedCornerShape(34.dp,34.dp,10.dp,10.dp)).padding(18.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Icon(Icons.Default.WbTwilight,null,tint=tone)
-            Heavy("  Daylight",18,Modifier.weight(1f),tone)
-            if(length!=null)Heavy("${length/60}h ${length%60}m",16,color=tone)
-        }
-        if(length!=null)Canvas(Modifier.fillMaxWidth().height(82.dp).padding(horizontal=14.dp,vertical=13.dp)){
-            fun point(t:Float)=Offset(size.width*t,size.height*(1f-4f*t*(1f-t)))
-            drawLine(tone.copy(.24f),point(0f),point(1f),2.dp.toPx())
-            for(i in 0..60)drawCircle(if(i/60f<=sweep.value)tone else tone.copy(.27f),1.65.dp.toPx(),point(i/60f))
-            if(elapsed in 1 until length){
-                val pos=point(sweep.value)
-                drawCircle(tone.copy(.16f),15.dp.toPx(),pos)
-                drawCircle(tone,9.dp.toPx(),pos)
-            }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            Column{Heavy("Sunrise",13,color=tone);Heavy(clock(d.sunrise),19,color=tone)}
-            Column(horizontalAlignment=Alignment.End){Heavy("Sunset",13,color=tone);Heavy(clock(d.sunset),19,color=tone)}
-        }
-    }
-}
-
-@Composable private fun Instruments(m:Model,w:Weather){
-    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        repeat(2){index->
-            val wind=index==0
-            val tone=if(wind)cs.onPrimaryContainer else cs.onSecondaryContainer
-            val container=if(wind)cs.primaryContainer else cs.secondaryContainer
-            val shape=if(wind)RoundedCornerShape(10.dp,10.dp,10.dp,38.dp) else RoundedCornerShape(10.dp,10.dp,38.dp,10.dp)
-            Column(Modifier.weight(1f).background(container,shape).padding(vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Heavy(if(wind)"Wind from ${direction(w.bearing)}" else "Humidity",15,color=tone)
-                Box(Modifier.padding(vertical=8.dp).size(84.dp),contentAlignment=Alignment.Center){
-                    Canvas(Modifier.fillMaxSize()){
-                        for(i in 0 until 36){
-                            val theta=Math.toRadians(i*10.0-90)
-                            val unit=Offset(cos(theta).toFloat(),sin(theta).toFloat())
-                            val radius=size.minDimension*.47f
-                            val strong=if(wind)i%9==0 else i*100<w.humidity*36
-                            drawLine(if(strong)tone else tone.copy(.23f),center+unit*(radius-if(i%9==0)10.dp.toPx() else 6.dp.toPx()),center+unit*radius,3.dp.toPx(),StrokeCap.Round)
-                        }
-                    }
-                    if(wind)Icon(Icons.Default.Navigation,"Wind from ${w.bearing} degrees",Modifier.size(40.dp).rotate(w.bearing.toFloat()),tone)
-                    else Icon(Icons.Default.WaterDrop,null,Modifier.size(35.dp),tone)
-                }
-                Heavy(if(wind)m.wind(w.wind) else "${w.humidity}%",22,color=tone)
-            }
-        }
-    }
-}
