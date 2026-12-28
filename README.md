@@ -52,5 +52,5 @@ Enable **Daily forecast** in Menu for a morning notification with the alert city
 
 - [Open-Meteo](https://open-meteo.com/) provides forecasts, [CAMS ENSEMBLE air quality](https://open-meteo.com/en/docs/air-quality-api) and [GeoNames](https://www.geonames.org/) city search.
 - [RainViewer](https://www.rainviewer.com/) provides radar. Base map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-- [Froggie scenes and Google weather icons](docs/weather-artwork.md) come from the bignutty GitLab collection.
+- [Weather artwork](docs/weather-artwork.md) includes 18 redrawn frog scenes and the Hyla weather icons.
 - The launcher artwork comes from the supplied Expressive Icons 32 pack. Check artwork redistribution rights and provider usage terms before public distribution.

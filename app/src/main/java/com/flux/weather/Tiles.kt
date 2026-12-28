@@ -124,17 +124,24 @@ internal class TilePainter(private val c:Context, private val city:Place,
         } else {
             val panel = if(wide) w*.53f else w
             val top = h*(if(tall).42f else .64f)
-            val artHeight = h*(if(tall).385f else .42f)
+            val artHeight = h*(if(tall).44f else .51f)
             if(v!=null){
                 val (id,subject)=scene(v.code,v.night)
-                val (image,focus)=SceneRenderer.load(c.resources,id,subject,w>artHeight*2.6f)
-                val factor = max(w/image.width,artHeight/image.height)
+                val (image,focus)=SceneRenderer.load(c.resources,id,subject)
+                val factor = max(w/(image.width*1.64f),artHeight/image.height)
                 val span = image.width*factor
-                val left = (w*.5f-span*focus).coerceIn(min(0f,w-span),0f).roundToInt().toFloat()
-                canvas.drawBitmap(image,null,RectF(left,h-image.height*factor,left+span,h),paint)
+                val left = w*.5f-span*focus
+                // Extend only the scenery into the outer edges of wide launcher slots.
+                val shader=BitmapShader(image,Shader.TileMode.MIRROR,Shader.TileMode.CLAMP)
+                shader.setLocalMatrix(Matrix().apply {
+                    setScale(factor,factor)
+                    postTranslate(left,h-artHeight+(artHeight-image.height*factor)*.5f)
+                })
+                paint.shader=shader
+                canvas.drawRect(0f,0f,w,h,paint)
                 paint.shader = LinearGradient(0f,0f,0f,h,
                     intArrayOf(bg,bg,bg and 0xffffff),
-                    floatArrayOf(0f,if(tall).605f else .57f,if(tall).635f else .605f),Shader.TileMode.CLAMP)
+                    floatArrayOf(0f,if(tall).578f else .525f,if(tall).649f else .61f),Shader.TileMode.CLAMP)
                 canvas.drawRect(0f,0f,w,h,paint)
                 paint.shader = null
             }
