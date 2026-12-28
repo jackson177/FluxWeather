@@ -56,9 +56,6 @@ internal fun Report.plot(week:Boolean):List<PlotPoint>{
     var mode by rememberSaveable(kind){mutableIntStateOf(0)}
     val week=mode==1
     val series=if(week)days else hours
-    var index by remember(r,week){mutableIntStateOf(0)}
-    val range=series.mapNotNull{it.value}
-    val accent=cs.primary
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=18.dp).padding(bottom=30.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Icon(kind.symbol,null,Modifier.size(40.dp).background(cs.primaryContainer,capsule).padding(9.dp),cs.onPrimaryContainer)
@@ -100,54 +97,7 @@ internal fun Report.plot(week:Boolean):List<PlotPoint>{
             kind in listOf(Metric.UV,Metric.RAIN,Metric.WIND,Metric.AIR,Metric.DUST)->"Daily peak"
             else->"Daily average"
         }
-        if(range.isNotEmpty()){
-            Row(Modifier.fillMaxWidth().padding(top=16.dp),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){
-                    Sub(aggregation)
-                    Heavy(series[index].label,16)
-                }
-                Heavy(kind.format(series[index].value,m),22,color=accent)
-            }
-            val floor=range.min()
-            val span=(range.max()-floor).coerceAtLeast(.01)
-            fun pick(x:Float,width:Int){index=(x/width.coerceAtLeast(1)*(series.size-1)).roundToInt().coerceIn(series.indices)}
-            Canvas(Modifier.fillMaxWidth().height(140.dp).padding(horizontal=9.dp,vertical=14.dp)
-                .semantics{
-                    contentDescription="Inspect ${kind.title}. ${series[index].label}, ${kind.format(series[index].value,m)}"
-                    setProgress{index=it.roundToInt().coerceIn(series.indices);true}
-                }.progressSemantics(index.toFloat(),0f..max(1,series.lastIndex).toFloat(),max(0,series.size-2))
-                .pointerInput(series){detectTapGestures{pick(it.x,size.width)}}
-                .pointerInput(series){detectHorizontalDragGestures{change,_->change.consume();pick(change.position.x,size.width)}}){
-                fun x(i:Int)=size.width*i/max(1,series.lastIndex)
-                fun y(v:Double)=if(range.max()==floor)center.y else size.height*(1f-((v-floor)/span).toFloat())
-                for(i in 0..3)drawLine(accent.copy(.14f),Offset(0f,size.height*i/3),Offset(size.width,size.height*i/3),1.dp.toPx())
-                val path=Path()
-                var prior:Offset?=null
-                series.forEachIndexed{i,pt->
-                    if(pt.value==null){prior=null;return@forEachIndexed}
-                    val here=Offset(x(i),y(pt.value))
-                    val start=prior
-                    if(start==null)path.moveTo(here.x,here.y) else {
-                        val mid=(start.x+here.x)/2
-                        path.cubicTo(mid,start.y,mid,here.y,here.x,here.y)
-                    }
-                    drawCircle(accent,if(week)4.dp.toPx() else 2.dp.toPx(),here)
-                    prior=here
-                }
-                drawPath(path,accent,style=Stroke(3.dp.toPx(),cap=StrokeCap.Round))
-                drawLine(accent.copy(.65f),Offset(x(index),0f),Offset(x(index),size.height),2.dp.toPx())
-                series[index].value?.let{
-                    val dot=Offset(x(index),y(it))
-                    drawCircle(accent.copy(.23f),12.dp.toPx(),dot)
-                    drawCircle(accent,6.dp.toPx(),dot)
-                    drawCircle(if(accent.luminance()>.42f)ink else Color.White,3.dp.toPx(),dot)
-                }
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                Sub(series.first().label);Sub(series.last().label)
-            }
-            if(range.size<series.size)Sub("Gaps indicate unavailable forecasts")
-        }else Sub("Hourly data unavailable for this forecast")
+        WeatherPlot(series,aggregation,kind.title,week){kind.format(it,m)}
         if(r.readings.isNotEmpty()){
             Section("Today")
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -190,4 +140,59 @@ internal fun Report.plot(week:Boolean):List<PlotPoint>{
             })
         }
     }
+}
+
+@Composable internal fun WeatherPlot(series:List<PlotPoint>,aggregation:String,title:String,week:Boolean,
+    initial:Int=0,format:(Double?)->String){
+    var index by remember(series,title){mutableIntStateOf(initial.coerceIn(0,max(0,series.lastIndex)))}
+    val range=series.mapNotNull{it.value}
+    val accent=cs.primary
+    if(range.isNotEmpty()){
+        Row(Modifier.fillMaxWidth().padding(top=16.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Sub(aggregation)
+                Heavy(series[index].label,16)
+            }
+            Heavy(format(series[index].value),22,color=accent)
+        }
+        val floor=range.min()
+        val span=(range.max()-floor).coerceAtLeast(.01)
+        fun pick(x:Float,width:Int){index=(x/width.coerceAtLeast(1)*(series.size-1)).roundToInt().coerceIn(series.indices)}
+        Canvas(Modifier.fillMaxWidth().height(140.dp).padding(horizontal=9.dp,vertical=14.dp)
+            .semantics{
+                contentDescription="Inspect ${title}. ${series[index].label}, ${format(series[index].value)}"
+                setProgress{index=it.roundToInt().coerceIn(series.indices);true}
+            }.progressSemantics(index.toFloat(),0f..max(1,series.lastIndex).toFloat(),max(0,series.size-2))
+            .pointerInput(series){detectTapGestures{pick(it.x,size.width)}}
+            .pointerInput(series){detectHorizontalDragGestures{change,_->change.consume();pick(change.position.x,size.width)}}){
+            fun x(i:Int)=size.width*i/max(1,series.lastIndex)
+            fun y(v:Double)=if(range.max()==floor)center.y else size.height*(1f-((v-floor)/span).toFloat())
+            for(i in 0..3)drawLine(accent.copy(.14f),Offset(0f,size.height*i/3),Offset(size.width,size.height*i/3),1.dp.toPx())
+            val path=Path()
+            var prior:Offset?=null
+            series.forEachIndexed{i,pt->
+                if(pt.value==null){prior=null;return@forEachIndexed}
+                val here=Offset(x(i),y(pt.value))
+                val start=prior
+                if(start==null)path.moveTo(here.x,here.y) else {
+                    val mid=(start.x+here.x)/2
+                    path.cubicTo(mid,start.y,mid,here.y,here.x,here.y)
+                }
+                drawCircle(accent,if(week)4.dp.toPx() else 2.dp.toPx(),here)
+                prior=here
+            }
+            drawPath(path,accent,style=Stroke(3.dp.toPx(),cap=StrokeCap.Round))
+            drawLine(accent.copy(.65f),Offset(x(index),0f),Offset(x(index),size.height),2.dp.toPx())
+            series[index].value?.let{
+                val dot=Offset(x(index),y(it))
+                drawCircle(accent.copy(.23f),12.dp.toPx(),dot)
+                drawCircle(accent,6.dp.toPx(),dot)
+                drawCircle(if(accent.luminance()>.42f)ink else Color.White,3.dp.toPx(),dot)
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            Sub(series.first().label);Sub(series.last().label)
+        }
+        if(range.size<series.size)Sub("Gaps indicate unavailable forecasts")
+    }else Sub("Hourly data unavailable for this forecast")
 }

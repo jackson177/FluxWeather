@@ -44,6 +44,26 @@ try:
         assert check in labels
         if tab=="Today":
             assert labels.index("Baghdad · 22°") < labels.index("22°")
+        if tab=="Forecast":
+            tap("Rain")
+            assert any("Peak chance" in n.get("text","") for n in dump().iter())
+            (out/"rain-days.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Daily")
+            tap("Open day")
+            assert any(n.get("text")=="Temperature" for n in dump().iter())
+            (out/"day.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Next day")
+            tap("Wind")
+            assert any(n.get("text")=="Wind speed" for n in dump().iter())
+            (out/"tomorrow.png").write_bytes(adb("exec-out","screencap","-p"))
+            adb("shell","input","swipe",width//2,int(height*.82),width//2,int(height*.26),650)
+            time.sleep(1)
+            (out/"metrics.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Close forecast")
+            tap("Compact cards")
+            assert any(n.get("content-desc")=="Show rich cards" for n in dump().iter())
+            (out/"dense.png").write_bytes(adb("exec-out","screencap","-p"))
+            tap("Show rich cards")
         if tab=="Radar":
             tap("Wind")
             (out/"wind.png").write_bytes(adb("exec-out","screencap","-p"))
