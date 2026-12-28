@@ -44,9 +44,3 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
-val importHyla by tasks.registering(Exec::class) {
-    inputs.file("import_hyla.py")
-    outputs.dir("src/main/assets/hyla")
-    commandLine("python3", "import_hyla.py")
-}
-tasks.named("preBuild") { dependsOn(importHyla) }

@@ -1,6 +1,6 @@
 # Weather artwork
 
-Google weather artwork from [bignutty/google-weather-icons](https://gitlab.com/bignutty/google-weather-icons). The mobile Froggie v2 scenes are converted to WebP. The Pixel Weather v2 light icons are rendered at 192 × 192. The artwork retains its original ownership. Verify redistribution rights before publishing.
+Google weather artwork from [bignutty/google-weather-icons](https://gitlab.com/bignutty/google-weather-icons). The mobile Froggie v2 scenes are converted to WebP. The app bundles [Hyla v1](https://gitlab.com/bignutty/google-weather-icons/-/tree/77d1697cead6d4e3f24f265cb15ee9586a3f60b3/icons/weather/v1) SVGs in light and dark palettes under `app/src/main/assets/hyla`. The mixed precipitation asset comes from v0. Run `python3 app/import_hyla.py` to refresh the pinned files. The APK reads only local icons. The artwork retains its original ownership. Verify redistribution rights before publishing.
 
 | Android resource | Source |
 | --- | --- |
@@ -22,16 +22,3 @@ Google weather artwork from [bignutty/google-weather-icons](https://gitlab.com/b
 | frog239 | [239_Med-Heavy-Snow_Night_Default_StreetsideCafe-Generic.png](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/froggie/v2/mobile/sm_l/239_Med-Heavy-Snow_Night_Default_StreetsideCafe-Generic.png) |
 | frog266 | [266_Haze-Fog-Dust-Smoke_Day_Default_UrbanCityPark.png](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/froggie/v2/mobile/sm_l/266_Haze-Fog-Dust-Smoke_Day_Default_UrbanCityPark.png) |
 | frog279 | [279_Haze-Fog-Dust-Smoke_Night_Default_TrainStation.png](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/froggie/v2/mobile/sm_l/279_Haze-Fog-Dust-Smoke_Night_Default_TrainStation.png) |
-| wx_clear_day | [clear_day.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/clear_day.svg) |
-| wx_clear_night | [clear_night.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/clear_night.svg) |
-| wx_mostly_clear_night | [mostly_clear_night.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/mostly_clear_night.svg) |
-| wx_partly_cloudy_day | [partly_cloudy_day.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/partly_cloudy_day.svg) |
-| wx_partly_cloudy_night | [partly_cloudy_night.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/partly_cloudy_night.svg) |
-| wx_cloudy | [cloudy.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/cloudy.svg) |
-| wx_haze_fog | [haze_fog.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/haze_fog.svg) |
-| wx_drizzle | [drizzle.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/drizzle.svg) |
-| wx_rain_showers | [rain_showers.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/rain_showers.svg) |
-| wx_heavy_rain | [heavy_rain.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/heavy_rain.svg) |
-| wx_heavy_snow | [heavy_snow.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/heavy_snow.svg) |
-| wx_thunderstorms | [thunderstorms.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/thunderstorms.svg) |
-| wx_wintry_mix | [wintry_mix.svg](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/icons/weather/v2/light/wintry_mix.svg) |

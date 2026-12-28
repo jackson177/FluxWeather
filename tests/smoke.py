@@ -22,6 +22,13 @@ try:
         labels=[n.get("text") for n in dump().iter() if n.get("text")]
         print(tab,labels)
         assert check in labels
+        if tab=="Today":
+            assert labels.index("Baghdad · 22°") < labels.index("22°")
+        if tab=="Radar":
+            tap("Wind")
+            assert any("Wind" == n.get("text","") for n in dump().iter())
+            tap("Clouds")
+            (out/"clouds.png").write_bytes(adb("exec-out","screencap","-p"))
     import struct
     width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
     if not any(n.get("text")=="Light" for n in dump().iter()):

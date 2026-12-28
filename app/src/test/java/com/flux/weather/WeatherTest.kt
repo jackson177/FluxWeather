@@ -3,6 +3,21 @@ import org.junit.Test
 import org.junit.Assert.*
 import org.json.JSONObject
 class WeatherTest {
+    @Test fun hylaDayAndNight(){
+        assertEquals("clear_night",hylaIcon(0,true))
+        assertEquals("partly_cloudy_day",hylaIcon(2,false))
+        assertEquals("mixed_rain_hail_sleet",hylaIcon(67,true))
+        assertEquals("scattered_snow_showers_night",hylaIcon(85,true))
+    }
+    @Test fun mapProjection(){
+        val center=World.at(baghdad)
+        assertEquals(baghdad.lat,center.lat,1e-7)
+        assertEquals(baghdad.lon,center.lon,1e-7)
+        val west=World(.99,.5)
+        assertEquals(.01,west.move(.02,0.0).x,1e-7)
+        assertEquals(.02,west.east(World(.01,.5)),1e-7)
+        assertEquals(0.0,west.move(0.0,-1.0).y,1e-7)
+    }
     @Test fun briefUsesOnlyNextFourHours(){
         val t=java.time.LocalDateTime.of(2026,1,1,21,0)
         val hours=List(5){Hour(t.plusHours(it.toLong()),20.0,listOf(0,60,20,30,99)[it],32.0,0,false)}
