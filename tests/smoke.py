@@ -39,6 +39,20 @@ try:
     adb("shell","input","tap",width//3,y)
     time.sleep(1)
     verify_city("Erbil")
+    # Another swipe at the end must keep the Erbil card in front.
+    adb("shell","input","swipe",int(width*.68),y,int(width*.12),y,420)
+    time.sleep(1)
+    adb("shell","input","tap",width//3,y)
+    time.sleep(1)
+    verify_city("Erbil")
     (out/"light.png").write_bytes(adb("exec-out","screencap","-p"))
+    for _ in range(4):
+        labels=[n.get("text") for n in dump().iter()]
+        if "Sunrise" in labels and "Sunset" in labels:
+            break
+        adb("shell","input","swipe",width//2,int(height*.75),width//2,int(height*.42),650)
+        time.sleep(.8)
+    assert "Sunrise" in labels and "Sunset" in labels, labels
+    (out/"conditions.png").write_bytes(adb("exec-out","screencap","-p"))
 finally:
     (out/"crashes.txt").write_bytes(adb("logcat","-b","crash","-d"))

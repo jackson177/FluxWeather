@@ -36,6 +36,21 @@ import android.graphics.BitmapFactory
 import java.io.File
 import org.json.JSONArray
 
+// Reuse recent frame tiles across the preview, playback and nearby pans.
+private val radarTiles=object:android.util.LruCache<String,Bitmap>(12*1024*1024){
+    override fun sizeOf(key:String,value:Bitmap)=value.byteCount
+}
+private fun rainTile(path:String,key:String):Bitmap{
+    val coverage=path=="coverage"
+    require(coverage || path.matches(Regex("/v2/radar/[0-9a-zA-Z_-]+")))
+    val url=if(coverage)"https://tilecache.rainviewer.com/v2/coverage/0/256/$key/0/0_0.png"
+        else "https://tilecache.rainviewer.com$path/256/$key/2/1_1.png"
+    val cacheKey=if(coverage)url+"-"+System.currentTimeMillis()/3600000 else url
+    radarTiles.get(cacheKey)?.let{return it}
+    val bytes=download(url)
+    return requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)).also{radarTiles.put(cacheKey,it)}
+}
+
 private class Grid(p:Place,val z:Int){
     val n=1 shl z
     val x=(p.lon+180)/360*n
@@ -47,27 +62,24 @@ private class Grid(p:Place,val z:Int){
         val dx=city.x-x
         return Offset((dx-n*round(dx/n)).toFloat(),(city.y-y).toFloat())
     }
-    fun map(cache:File,path:String=""):ImageBitmap{
+    suspend fun map(cache:File,path:String=""):ImageBitmap{
         val bitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
         val canvas=android.graphics.Canvas(bitmap)
         for(i in x.roundToInt()-1..x.roundToInt())for(j in y.roundToInt()-1..y.roundToInt()){
             if(j !in 0 until n)continue
-            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            currentCoroutineContext().ensureActive()
             val key="$z/${(i+n)%n}/$j"
             val file=File(cache,"osm-"+key.replace('/','-')+".png")
-            val tile=if(path=="coverage"){
-                val bytes=download("https://tilecache.rainviewer.com/v2/coverage/0/256/$key/0/0_0.png")
-                BitmapFactory.decodeByteArray(bytes,0,bytes.size)
-            }else if(path.isEmpty()){
-                if(!file.exists()||System.currentTimeMillis()-file.lastModified()>7*86400000L){
+            val tile=if(path.isNotEmpty())rainTile(path,key) else {
+                val cached=if(file.exists())BitmapFactory.decodeFile(file.path) else null
+                if(cached!=null && System.currentTimeMillis()-file.lastModified()<7*86400000L)cached
+                else try{
                     val bytes=download("https://tile.openstreetmap.org/$key.png")
-                    file.writeBytes(bytes)
-                }
-                BitmapFactory.decodeFile(file.path)
-            }else{
-                require(path.matches(Regex("/v2/radar/[0-9a-zA-Z_-]+")))
-                val bytes=download("https://tilecache.rainviewer.com$path/256/$key/2/1_1.png")
-                BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+                    val decoded=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                    val tmp=File.createTempFile("osm",".png",cache)
+                    try{tmp.writeBytes(bytes);tmp.renameTo(file)}finally{tmp.delete()}
+                    decoded
+                }catch(e:Exception){cached?:throw e}
             }
             canvas.drawBitmap(requireNotNull(tile),((i-x+.5)*256).roundToInt().toFloat(),((j-y+.5)*256).roundToInt().toFloat(),null)
         }
@@ -128,7 +140,7 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
             if(frame!=null){
                 if(layer==0&&overlay==null){
                     delay(220)
-                    overlay=withContext(Dispatchers.IO){runCatching{images.getOrPut(frame.path){grid.map(cache,frame.path)}}}
+                    overlay=withContext(Dispatchers.IO){runCatching{images[frame.path]?:grid.map(cache,frame.path).also{images[frame.path]=it}}}
                 }
                 if(play){
                     delay(1300)

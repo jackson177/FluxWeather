@@ -92,10 +92,10 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
         .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.springTap(action)){
         val full=width
-        val h=128.dp
+        val h=minOf(132.dp,with(LocalDensity.current){320.toDp()}.coerceAtLeast(108.dp))
         val bitmap=ImageBitmap.imageResource(art)
         val panorama=h*(bitmap.width.toFloat()/bitmap.height)
-        val shift=(maxWidth*(.71f-.21f*abs(distance).coerceAtMost(1f))-panorama*focus).coerceIn(maxWidth-panorama,0.dp)
+        val shift=(maxWidth*(.71f-.21f*abs(distance).coerceAtMost(1f))-panorama*focus).coerceIn(minOf(0.dp,maxWidth-panorama),0.dp)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h).wrapContentSize(Alignment.TopStart,unbounded=true)){
             Image(bitmap,null,Modifier.absoluteOffset(x=shift).size(panorama,h),contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
         }
@@ -155,7 +155,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
             val gap=9.dp
             val peek=58.dp
             val available=maxWidth
-            val active=if(n==16 && position>=15f)available else available-gap-peek
+            val active=available-gap-peek+if(n==16)(gap+peek)*(position-14f).coerceIn(0f,1f) else 0.dp
             val stride=with(LocalDensity.current){(active+gap).toPx()}
             val rtl=if(LocalLayoutDirection.current==LayoutDirection.Rtl)-1 else 1
             val drag=rememberDraggableState{dx->position=(position-rtl*dx/stride).coerceIn(0f,n-1f)}

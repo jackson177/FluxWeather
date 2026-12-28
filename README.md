@@ -17,14 +17,14 @@
 
 | Tab | What you can do |
 | --- | --- |
-| **Today** | Swipe the Froggie cards to preview your saved cities. Tap a card to select that city for Today, Forecast, Radar, the widget and notifications. A check marks your active city. With only one city, tap the narrow + card to add another. Switch the hourly strip between temperature, precipitation probability and wind. Tap an hour for details. Check sunset, peak UV, humidity, dust, PM2.5, US AQI and approximate moon phase. |
+| **Today** | Swipe between the first and last saved cities. Tap a card to select that city for Today, Forecast and Radar. A check marks your active city. With only one city, tap the narrow + card to add another. Switch the hourly strip between temperature, precipitation probability and wind. Tap an hour for details. See the next four hours in a local forecast summary and tap the wide map to open radar. Check sunrise, sunset, daylight progress at the reading time, peak UV, humidity, dust, PM2.5, US AQI and approximate moon phase. |
 | **Forecast** | Find the warmest day and peak precipitation chance. Compare 10 days of highs, lows and precipitation chances. Expand a date for conditions throughout the day, gusts and daylight times. |
-| **Radar** | Play recent radar frames or explore 12 hours of forecast temperatures and cloud cover. Use + and − to change scale. Forecast numbers are nine model samples around the selected city. The map shades areas outside radar coverage when coverage data is available. |
-| **Menu** | Manage up to 16 places, units, motion, haptics, extra conditions, alerts and system, light, dark or OLED themes. Wallpaper colors are available on Android 12 and later. |
+| **Radar** | Play recent radar frames or explore 12 hours of forecast temperatures and cloud cover. Drag to pan, pinch or use + and − to zoom and tap the location button to recenter. Forecast numbers are nine model samples around the selected city. The map shades areas outside radar coverage when coverage data is available. |
+| **Menu** | Use the home icon to choose the launch and widget city, the bell to pick an alert city and the arrows to reorder up to 16 places. Manage units, motion, haptics, extra conditions, alerts and system, light, dark or OLED themes. Wallpaper colors are available on Android 12 and later. |
 
 Swipe between tabs or tap the bottom bar. The selection pill follows your finger and the icons fill as it passes.
 
-The home-screen widget follows your selected city. Tap the update time on Today or Forecast to refresh. If a request fails, the app shows the last saved reading with its timestamp when available. A dash means the value is unavailable.
+The home-screen widget follows your home city. Tap the update time on Today or Forecast to refresh. If a request fails, the app shows the last saved reading with its timestamp when available. A dash means the value is unavailable.
 
 ## Install
 
@@ -46,12 +46,12 @@ To enable release signing, add GitHub Actions secrets `KEYSTORE_BASE64` (base64 
 
 ## Data and privacy
 
-Baghdad is the initial city. Search works without device location. Choosing approximate location saves a snapshot rounded to two decimal places. The app never tracks your movements. Saved places, settings and cached forecasts are stored locally. Search terms and forecast coordinates go to Open-Meteo. Maps request tiles around the selected location.
+Baghdad is the initial city. Search works without device location. Choosing approximate location saves a snapshot rounded to two decimal places. The app never tracks your movements. Saved places, settings and cached forecasts are stored locally. Search terms and forecast coordinates go to Open-Meteo. Maps request tiles around the visible location. Weather icons request the corresponding condition and theme SVG from GitLab, with bundled PNG fallbacks. The short outlook uses the following four hourly forecasts from Open-Meteo and requires no AI service or API key.
 
-Enable **Daily forecast** in Menu for a morning notification with the selected city’s high, low and precipitation chance. Choose 6, 7, 8 (default) or 9 AM in device time. A successful refresh after that hour sends the summary once per device date. The forecast date uses the city’s time zone. The widget or opt-in alerts schedule network updates roughly hourly. Precipitation alerts use a 60% threshold over three hourly forecasts. Dust alerts use 100 µg/m³. Android may delay background work. These reminders do not replace official warnings.
+Enable **Daily forecast** in Menu for a morning notification with the alert city’s high, low and precipitation chance. Choose 6, 7, 8 (default) or 9 AM in device time. A successful refresh after that hour sends the summary once per device date. The forecast date uses the city’s time zone. The widget or opt-in alerts schedule network updates roughly hourly. Precipitation alerts use a 60% threshold over three hourly forecasts. Dust alerts use 100 µg/m³. Android may delay background work. These reminders do not replace official warnings.
 
 - [Open-Meteo](https://open-meteo.com/) provides forecasts, [CAMS ENSEMBLE air quality](https://open-meteo.com/en/docs/air-quality-api) and [GeoNames](https://www.geonames.org/) city search.
 - [RainViewer](https://www.rainviewer.com/) provides radar. Base map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-- [Froggie scenes and high-contrast Google weather icons](docs/weather-artwork.md) come from the bignutty GitLab collection.
+- [Froggie scenes and Google weather icons](docs/weather-artwork.md) come from the bignutty GitLab collection.
 - The launcher artwork comes from the supplied Expressive Icons 32 pack. Check artwork redistribution rights and provider usage terms before public distribution.
 - Poppins and DM Sans ship under their respective [Poppins](docs/poppins-OFL.txt) and [DM Sans](docs/dm-sans-OFL.txt) Open Font Licenses.

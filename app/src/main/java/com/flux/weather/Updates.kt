@@ -9,7 +9,8 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 
-fun launchApp(c:Context):PendingIntent = PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),
+fun launchApp(c:Context,city:Place?=null):PendingIntent = PendingIntent.getActivity(c,if(city==null)0 else 1,
+    Intent(c,MainActivity::class.java).putExtra("alertCity",city?.key),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
 class WeatherWidget:AppWidgetProvider(){
@@ -72,7 +73,7 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
             val now=System.currentTimeMillis()
             if(now-prefs.getLong(key,0)<6*3600000)return
             val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
-                .setContentTitle("${p.name} · $title").setContentText(body).setContentIntent(launchApp(c)).setAutoCancel(true).build()
+                .setContentTitle("${p.name} · $title").setContentText(body).setContentIntent(launchApp(c,p)).setAutoCancel(true).build()
             try {manager.notify(id,notification);prefs.edit().putLong(key,now).apply()}catch(_:SecurityException){}
         }
         val now=java.time.LocalDateTime.now()
@@ -84,7 +85,7 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
             val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
                 .setContentTitle("${p.name} · ${day.date.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))}")
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
-                .setContentIntent(launchApp(c)).setOnlyAlertOnce(true).setAutoCancel(true).build()
+                .setContentIntent(launchApp(c,p)).setOnlyAlertOnce(true).setAutoCancel(true).build()
             try{
                 manager.notify(3,notification)
                 prefs.edit().putString("dailySent-${p.key}",now.toLocalDate().toString()).apply()

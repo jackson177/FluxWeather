@@ -52,6 +52,10 @@ class MainActivity:ComponentActivity(){
         enableEdgeToEdge()
         m.sample=BuildConfig.DEBUG && intent.getBooleanExtra("demo",false)
         if(m.sample)m.cities=listOf(baghdad,Place("Erbil",36.19,44.01,"Iraq"))
+        if(state==null && !m.sample){
+            val key=intent.getStringExtra("alertCity")
+            m.cities.firstOrNull{it.key==key}?.let{m.choose(it)}
+        }
         setContent { Flux(m) }
     }
     override fun onResume(){ super.onResume(); m.refresh() }
