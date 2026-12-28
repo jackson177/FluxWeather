@@ -13,7 +13,7 @@ fun launchApp(c:Context,city:Place?=null):PendingIntent = PendingIntent.getActiv
     Intent(c,MainActivity::class.java).putExtra("alertCity",city?.key),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-class WeatherWidget:AppWidgetProvider(){
+open class WeatherWidget:AppWidgetProvider(){
     override fun onUpdate(context:Context, manager:AppWidgetManager, ids:IntArray){
         updateAll(context)
         schedule(context)
@@ -22,11 +22,28 @@ class WeatherWidget:AppWidgetProvider(){
             WorkManager.getInstance(context).enqueueUniqueWork("widget-refresh",ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<WeatherWorker>().setConstraints(network()).build())
     }
+    override fun onAppWidgetOptionsChanged(context:Context,manager:AppWidgetManager,id:Int,options:android.os.Bundle){
+        updateAll(context)
+    }
+    override fun onReceive(context:Context,intent:Intent){
+        super.onReceive(context,intent)
+        if(intent.action==Intent.ACTION_MY_PACKAGE_REPLACED || intent.action==Intent.ACTION_WALLPAPER_CHANGED){
+            updateAll(context)
+            schedule(context)
+        }
+    }
     override fun onDisabled(context:Context){schedule(context)}
     companion object {
-        fun ids(c:Context)=AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c,WeatherWidget::class.java))
+        fun ids(c:Context,type:Class<out WeatherWidget>)=
+            AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c,type))
+        fun installed(c:Context)=listOf(WeatherWidget::class.java,FrogWidget::class.java,PillWidget::class.java)
+            .any{ids(c,it).isNotEmpty()}
         fun updateAll(c:Context){
-            val ids=ids(c)
+            if(ids(c,FrogWidget::class.java).isNotEmpty() || ids(c,PillWidget::class.java).isNotEmpty()){
+                WorkManager.getInstance(c).enqueueUniqueWork("render-weather-tiles",ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<TileWorker>().build())
+            }
+            val ids=ids(c,WeatherWidget::class.java)
             if(ids.isEmpty())return
             val db=Store(c)
             val p=db.home()
@@ -44,7 +61,7 @@ private fun network()=Constraints.Builder().setRequiredNetworkType(NetworkType.C
 fun schedule(c:Context){
     val p=Store(c).prefs
     val wm=WorkManager.getInstance(c)
-    if(p.getBoolean("daily",false)||p.getBoolean("rain",false)||p.getBoolean("dust",false)||WeatherWidget.ids(c).isNotEmpty()){
+    if(p.getBoolean("daily",false)||p.getBoolean("rain",false)||p.getBoolean("dust",false)||WeatherWidget.installed(c)){
         val request=PeriodicWorkRequestBuilder<WeatherWorker>(1,TimeUnit.HOURS).setConstraints(network()).build()
         wm.enqueueUniquePeriodicWork("weather",ExistingPeriodicWorkPolicy.KEEP,request)
     }else wm.cancelUniqueWork("weather")
@@ -56,7 +73,7 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
         val prefs=db.prefs
         val home=db.home()
         val p=db.alerts()
-        val widget=WeatherWidget.ids(c).isNotEmpty()
+        val widget=WeatherWidget.installed(c)
         val saved=if(widget)runCatching{db.refresh(home)}.getOrNull() else null
         if(widget)WeatherWidget.updateAll(c)
         val outcome=if(widget && saved==null && runAttemptCount<2)Result.retry() else Result.success()

@@ -162,7 +162,7 @@ class Model(app:Application):AndroidViewModel(app) {
 }
 
 // Only selected by the debug emulator test intent. Never stored in the weather cache.
-private fun example():Weather {
+internal fun example():Weather {
     val zone=ZoneId.of("Asia/Baghdad")
     val start=LocalDate.now(zone)
     val hours=List(240){i->Hour(start.atStartOfDay().plusHours(i.toLong()),22.0-i%5,(i%5)*10,14.0,2,i%24 in 7..17)}

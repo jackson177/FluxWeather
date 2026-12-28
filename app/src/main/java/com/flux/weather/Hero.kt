@@ -68,7 +68,7 @@ internal fun hylaIcon(code:Int,night:Boolean):String {
     }
     coil.compose.AsyncImage(request,label(code),Modifier.size(sz.dp))
 }
-private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
+internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     0 -> if(night)R.drawable.frog24 to .48f else R.drawable.frog1 to .30f
     1 -> if(night)R.drawable.frog48 to .47f else R.drawable.frog35 to .47f
     2 -> if(night)R.drawable.frog75 to .20f else R.drawable.frog55 to .43f

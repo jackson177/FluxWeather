@@ -98,6 +98,12 @@ try:
         time.sleep(.8)
     assert "Sunrise" in labels and "Sunset" in labels, labels
     (out/"conditions.png").write_bytes(adb("exec-out","screencap","-p"))
+    adb("shell","cmd","uimode","night","yes")
+    adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.WidgetCheck")
+    time.sleep(3)
+    widgets = [n.get("content-desc","") for n in dump().iter() if "weather_tile" in n.get("resource-id","")]
+    (out/"widgets.png").write_bytes(adb("exec-out","screencap","-p"))
+    assert len(widgets)==4 and any("7°" in d for d in widgets), widgets
     # Capture production map behavior separately. External data availability varies.
     adb("shell","am","force-stop","com.flux.weather.debug")
     adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity")
