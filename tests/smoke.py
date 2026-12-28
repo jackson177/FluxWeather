@@ -22,6 +22,11 @@ try:
         labels=[n.get("text") for n in dump().iter() if n.get("text")]
         print(tab,labels)
         assert check in labels
+    import struct
+    width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
+    if not any(n.get("text")=="Light" for n in dump().iter()):
+        adb("shell","input","swipe",width//2,int(height*.74),width//2,int(height*.41),650)
+        time.sleep(1)
     tap("Light")
     tap("Today")
     if any(n.get("text")=="Wind" for n in dump().iter()): tap("Wind")
@@ -30,8 +35,6 @@ try:
         print("Checking selected city",city,labels)
         assert any(t.startswith(city+" · ") for t in labels)
     verify_city("Baghdad")
-    import struct
-    width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
     y=int(height*.28)
     adb("shell","input","swipe",int(width*.68),y,int(width*.12),y,420)
     time.sleep(1)
@@ -46,11 +49,11 @@ try:
     time.sleep(1)
     verify_city("Erbil")
     (out/"light.png").write_bytes(adb("exec-out","screencap","-p"))
-    for _ in range(4):
+    for _ in range(6):
         labels=[n.get("text") for n in dump().iter()]
         if "Sunrise" in labels and "Sunset" in labels:
             break
-        adb("shell","input","swipe",width//2,int(height*.75),width//2,int(height*.42),650)
+        adb("shell","input","swipe",width//2,int(height*.75),width//2,int(height*.5),650)
         time.sleep(.8)
     assert "Sunrise" in labels and "Sunset" in labels, labels
     (out/"conditions.png").write_bytes(adb("exec-out","screencap","-p"))
