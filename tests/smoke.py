@@ -14,13 +14,16 @@ def tap(name):
 # The CI runner shares memory between the Android emulator and the release build.
 if os.environ.get("GITHUB_ACTIONS"):
     sp.run(["./gradlew","--stop"],check=True,timeout=90)
+    adb("shell","setprop","debug.hwui.renderer","skiagl")
+    print("Runner free disk",__import__("shutil").disk_usage("."),flush=True)
 adb("install","-g","app/build/outputs/apk/debug/app-debug.apk")
 adb("shell","cmd","uimode","night","yes")
 adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity","--ez","demo","true")
 time.sleep(4)
 try:
     import struct
-    width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
+    (out/"first.png").write_bytes(adb("exec-out","screencap","-p"))
+    width,height=struct.unpack(">II",(out/"first.png").read_bytes()[16:24])
     adb("shell","input","swipe",width//2,int(height*.32),width//2,int(height*.82),650)
     time.sleep(.35)
     (out/"refresh.png").write_bytes(adb("exec-out","screencap","-p"))
