@@ -153,7 +153,7 @@ private fun history():List<Scan>{
 internal data class Reading(val time:Long,val temp:Double,val clouds:Int,val wind:Double,val bearing:Int,val chance:Int,val mm:Double,val humidity:Int,val code:Int,val night:Boolean)
 internal data class Site(val point:World,val hours:List<Reading>)
 private fun pointForecast(points:List<World>):List<Site>{
-    val query="latitude="+points.joinToString(","){it.lat.toString()}+"&longitude="+points.joinToString(","){it.lon.toString()}
+    val query="latitude="+points.joinToString(","){String.format(Locale.US,"%.5f",it.lat)}+"&longitude="+points.joinToString(","){String.format(Locale.US,"%.5f",it.lon)}
     val fields="temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation_probability,precipitation,relative_humidity_2m,weather_code,is_day"
     val raw=download("https://api.open-meteo.com/v1/forecast?$query&hourly=$fields&forecast_hours=12&timeformat=unixtime").toString(Charsets.UTF_8)
     val list=if(points.size==1)JSONArray().put(org.json.JSONObject(raw)) else JSONArray(raw)
@@ -234,11 +234,15 @@ private fun scaleText(c:Camera,miles:Boolean):String{
     var detail by remember{mutableStateOf<Site?>(null)}
     var detailError by remember{mutableStateOf(false)}
     val rain=layer==0
+    val cached=remember(m.data,home){m.data?.let{savedSite(it,home)}}
+    val saved=detailError && pin==home && cached!=null
+    val localSite=if(saved)cached else detail
+    val timeline=points.firstOrNull()?:localSite
     val tick=haptics.current
     val scan=scans.getOrNull(index)
-    val frameCount=if(rain)scans.size else points.firstOrNull()?.hours?.size?:0
+    val frameCount=if(rain)scans.size else timeline?.hours?.size?:0
     val pos=if(rain)index else hour
-    val instant=if(rain)scan?.time else points.firstOrNull()?.hours?.getOrNull(hour)?.time
+    val instant=if(rain)scan?.time else timeline?.hours?.getOrNull(hour)?.time
     fun seek(i:Int){
         if(rain){if(i!=index)rainReady=null;index=i}else hour=i
     }
@@ -378,7 +382,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 }
             }
             if(pin!=home){
-                val h=detail?.hours?.getOrNull(hour)
+                val h=localSite?.hours?.getOrNull(hour)
                 val note=when{
                     detailError->"Point forecast unavailable"
                     h==null->"Loading point…"
@@ -392,14 +396,14 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 Heavy(note,13,Modifier.align(Alignment.TopCenter).padding(top=8.dp).clip(capsule).background(cs.primary).springTap{playing=false;inspect=true}.padding(horizontal=10.dp,vertical=6.dp),cs.onPrimary)
             }
             val stamp=instant?.let{timeLabel(it,zone)}?:"—"
-            val badge=if(rain)"Radar" else if(layer==4)"Rain forecast" else "Forecast"
-            if(pin==home)Heavy("$badge  $stamp",14,Modifier.padding(10.dp).background(cs.surface.copy(.94f),capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onSurface)
-            val reading=detail?.hours?.getOrNull(hour)
+            val badge=if(rain)"Radar" else if(forecastError)"Point only" else if(layer==4)"Rain forecast" else "Forecast"
+            if(pin==home)Heavy(if(saved && !rain && forecastError)"Saved · "+m.data?.local?.format(dayLabel)+" · "+m.data?.local?.format(minuteTime) else "$badge  $stamp",14,Modifier.padding(10.dp).background(cs.surface.copy(.94f),capsule).padding(horizontal=12.dp,vertical=7.dp),cs.onSurface)
+            val reading=localSite?.hours?.getOrNull(hour)
             if(reading!=null){
-                Row(Modifier.align(Alignment.BottomCenter).padding(bottom=32.dp).clip(capsule).background(cs.surface.copy(.96f))
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom=26.dp).clip(capsule).background(cs.surface.copy(.96f))
                     .springTap{playing=false;inspect=true}.padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
                     Sky(reading.code,reading.night,26)
-                    Heavy(" "+(if(rain)"Forecast · "+timeLabel(reading.time,zone)+"  " else "")+m.temp(reading.temp)+"  ·  "+chance(reading.chance)+" rain",13,color=cs.onSurface)
+                    Heavy(" "+(if(saved)"Saved · "+timeLabel(reading.time,zone)+"  " else if(rain)"Forecast · "+timeLabel(reading.time,zone)+"  " else "")+m.temp(reading.temp)+"  ·  "+chance(reading.chance)+" rain",13,color=cs.onSurface)
                     Icon(Icons.Default.ChevronRight,"Point forecast",Modifier.size(19.dp),cs.primary)
                 }
             }
@@ -422,6 +426,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
                 m.sample && rain->"Sample mode · No radar history"
                 rain && scanError->"Radar update failed"
                 rain && rainReady==false->"Radar tile unavailable"
+                !rain && forecastError && localSite!=null->"Area unavailable · Point forecast only"
                 !rain && forecastError->"Forecast layer unavailable"
                 basemap==false->"Some map tiles unavailable"
                 rain && coverage==false->"No radar coverage at center"
@@ -429,7 +434,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             }
             if(error!=null)Heavy(error,12,Modifier.align(Alignment.BottomCenter).padding(bottom=74.dp).background(cs.errorContainer,capsule).padding(9.dp),cs.onErrorContainer)
         }
-        val times=if(rain)scans.map{it.time} else points.firstOrNull()?.hours?.map{it.time}.orEmpty()
+        val times=if(rain)scans.map{it.time} else timeline?.hours?.map{it.time}.orEmpty()
         MapPlayer(times,zone,pos,playing,rain,rate,{rate=(rate+1)%3},{playing=!playing;tick()},{playing=false;seek(it)})
         if(rain){
             Row(Modifier.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -442,6 +447,8 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             Sub("Shaded areas lack coverage. Zooming closer enlarges the radar pixels.")
         }else{
             Section(mapNames[layer]){Sub("12h · ${zone.id}")}
+            if(forecastError)TextButton({refresh++}){Text("Retry area forecast")}
+            else {
             ForecastScale(layer,m)
             Sub(when(layer){
                 1->"Temperature contours every "+(if(m.fahrenheit)"3.6°F" else "2°C")
@@ -456,11 +463,13 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             }
             if(layer==4 && fallback && camera.focus==home)Sub("Radar unavailable here · Showing forecast probability.")
             Sub("Illustrated forecast from 25 model points · Tap for local values.")
+            }
         }
+        if(saved)Sub("Saved city forecast · "+m.data?.local?.format(dayLabel)+" · "+m.data?.local?.format(minuteTime))
         Section(if(pin==home)m.place.name else "Pinned location"){
             if(pin!=home)TextButton({camera=Camera(home,8.0);pin=home;playing=false}){Text("Clear pin")}
         }
-        detail?.let{site->
+        localSite?.let{site->
             PointSummary(m,site,hour,zone,{hour=it;playing=false},{playing=false;inspect=true})
         }?:if(detailError)TextButton({refresh++}){Text("Retry point forecast")} else RefreshWave(true,1f,animations.current)
         Sub("Tap the map to pin · Pinch to zoom · Layers for opacity",Modifier.padding(vertical=10.dp))
@@ -468,7 +477,7 @@ private fun scaleText(c:Camera,miles:Boolean):String{
             sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=cs.surfaceContainerLow,tonalElevation=0.dp){
             if(options)MapOptions(layer,labels,if(rain)opacity else intensity,
                 {autoSelect=false;fallback=false;layer=it},{labels=!labels},{if(rain)opacity=it else intensity=it},{options=false})
-            else detail?.let{site->PointPanel(m,site,hour,zone,pin==home,layer,{hour=it},{inspect=false})}
+            else localSite?.let{site->PointPanel(m,site,hour,zone,pin==home,layer,if(saved)m.data?.local else null,{hour=it},{inspect=false})}
                 ?:if(detailError)TextButton({refresh++}){Text("Retry point forecast")} else RefreshWave(true,1f,animations.current)
         }
         Source("© OpenStreetMap contributors","https://www.openstreetmap.org/copyright")

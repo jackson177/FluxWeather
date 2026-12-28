@@ -6,6 +6,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
 class RadarLayerTest {
+    @Test fun cityFallback(){
+        val w=example()
+        val home=World(.5,.5)
+        val site=savedSite(w,home)!!
+        assertEquals(home,site.point)
+        assertEquals(12,site.hours.size)
+        assertEquals(w.upcoming().first().temp,site.hours.first().temp,.001)
+        assertNull(savedSite(w.copy(hours=emptyList()),home))
+    }
     @Test fun stackCorners(){
         assertEquals(RoundedCornerShape(26.dp,26.dp,7.dp,7.dp),stackShape(0,10))
         assertEquals(RoundedCornerShape(7.dp,7.dp,26.dp,26.dp),stackShape(9,10))

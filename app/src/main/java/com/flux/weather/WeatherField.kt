@@ -181,7 +181,7 @@ private fun contours(field:FloatArray):List<Trace> = buildList{
         for(i in if(compact)listOf(11,13) else listOf(6,8,16,18)){
             val r=readings[i]
             val value=r.mapLabel(layer,m)
-            Column(Modifier.align(Alignment.Center).absoluteOffset(side*(i%GRID/4f-.5f),side*(i/GRID/4f-.5f)),
+            Column(Modifier.align(Alignment.Center).absoluteOffset(side*(i%GRID/4f-.5f),side*(i/GRID/4f-.5f)-if(!compact && i>=15)14.dp else 0.dp),
                 horizontalAlignment=Alignment.CenterHorizontally){
                 if(layer==1)Sky(r.code,r.night,33)
                 if(layer==2 && r.clouds>=10)Sky(if(r.clouds>70)3 else 2,r.night,24+r.clouds/5)

@@ -118,7 +118,7 @@ internal fun mapTime(epoch:Long,zone:ZoneId)=Instant.ofEpochSecond(epoch).atZone
     }
 }
 
-@Composable internal fun PointPanel(m:Model,site:Site,hour:Int,zone:ZoneId,home:Boolean,layer:Int,onHour:(Int)->Unit,close:()->Unit){
+@Composable internal fun PointPanel(m:Model,site:Site,hour:Int,zone:ZoneId,home:Boolean,layer:Int,saved:ZonedDateTime?,onHour:(Int)->Unit,close:()->Unit){
     val reading=site.hours[hour]
     val options=listOf(1,4,3,2,5,6)
     var metric by rememberSaveable{mutableIntStateOf(if(layer==0)4 else layer)}
@@ -131,6 +131,7 @@ internal fun mapTime(epoch:Long,zone:ZoneId)=Instant.ofEpochSecond(epoch).atZone
             }
             IconButton(close){Icon(Icons.Default.Close,"Close point forecast")}
         }
+        if(saved!=null)Sub("Saved city forecast · "+saved.format(dayLabel)+" · "+saved.format(minuteTime))
         Row(Modifier.padding(vertical=12.dp).fillMaxWidth().background(cs.primaryContainer,tile).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
             val fg=cs.onPrimaryContainer
             Sky(reading.code,reading.night,54)
@@ -157,7 +158,7 @@ internal fun mapTime(epoch:Long,zone:ZoneId)=Instant.ofEpochSecond(epoch).atZone
         WeatherPlot(series,mapNames[metric],mapNames[metric],false,hour,onSelect=onHour){n->
             if(n==null)"—" else when(metric){1->m.temp(n);3->m.wind(n);6->amount(n,m.miles);else->chance(n.roundToInt())}
         }
-        Sub("Wind from ${direction(reading.bearing)} · ${zone.id} time")
+        Sub((if(reading.bearing>=0)"Wind from ${direction(reading.bearing)} · " else "")+"${zone.id} time")
         Section("Next 12 hours")
         site.hours.forEachIndexed{i,h->
             Row(Modifier.fillMaxWidth().padding(bottom=4.dp).clip(stackShape(i,site.hours.size))
@@ -209,7 +210,7 @@ internal fun rangeSites(sites:List<Site>,hour:Int,layer:Int)=sites.mapNotNull{si
             Heavy(m.temp(h.temp),27,color=fg)
             Icon(Icons.Default.ChevronRight,"Explore point",tint=fg)
         }
-        Heavy("${m.wind(h.wind)} from ${direction(h.bearing)} · ${h.humidity}% humidity",14,Modifier.padding(vertical=10.dp),fg,2)
+        Heavy(m.wind(h.wind)+(if(h.bearing>=0)" from ${direction(h.bearing)}" else "")+" · ${h.humidity}% humidity",14,Modifier.padding(vertical=10.dp),fg,2)
         Heavy("Rain chance  ·  "+chance(h.chance),15,color=fg)
         Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             site.hours.forEachIndexed{i,r->
@@ -227,4 +228,16 @@ internal fun rangeSites(sites:List<Site>,hour:Int,layer:Int)=sites.mapNotNull{si
         val peak=site.hours.filter{it.chance>=0}.maxByOrNull{it.chance}
         if(peak!=null)Heavy(if(peak.chance==0)"Peak chance 0% over 12h" else "Peak ${chance(peak.chance)} · ${mapTime(peak.time,zone)}",14,Modifier.padding(top=9.dp),fg)
     }
+}
+
+// A city forecast can stand in for its own point only. Never paint it over the region.
+internal fun savedSite(w:Weather,home:World):Site? {
+    val hours=w.upcoming().take(12)
+    if(hours.size!=12)return null
+    return Site(home,hours.map{h->
+        val cloud=h.detail.clouds?:return null
+        val humidity=h.detail.humidity?:return null
+        Reading(h.time.atZone(w.zone).toEpochSecond(),h.temp,cloud.roundToInt(),h.wind,-1,
+            h.rain,h.detail.mm?:Double.NaN,humidity.roundToInt(),h.code,!h.daylight)
+    })
 }
