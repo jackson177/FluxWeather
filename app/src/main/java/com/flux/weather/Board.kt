@@ -142,7 +142,7 @@ private fun Set<String>.flip(key:String)=if(key in this)this-key else this+key
         }
         Spacer(Modifier.height(8.dp))
         val value=type.format(r.value,m)
-        Crossfade(value,animationSpec=tween(if(motion)220 else 0),label="Reading"){v->
+        Crossfade(value,animationSpec=tween(if(motion)220 else 0),label="HourlyConditions"){v->
             Heavy(v,when{wide->34;v.length>=10->20;v.length>=7->23;else->32},color=fg,lines=2)
         }
         Heavy(status,14,Modifier.padding(top=2.dp),fg,2)

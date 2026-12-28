@@ -20,7 +20,7 @@ data class Place(val name: String, val lat: Double, val lon: Double, val region:
     }
 }
 val baghdad = Place("Baghdad",33.3152,44.3661,"Iraq")
-data class Hour(val time: LocalDateTime, val temp: Double, val rain: Int, val wind: Double, val code: Int, val daylight: Boolean, val detail:Reading=Reading())
+data class Hour(val time: LocalDateTime, val temp: Double, val rain: Int, val wind: Double, val code: Int, val daylight: Boolean, val detail:HourlyConditions=HourlyConditions())
 data class Day(val date: LocalDate, val high: Double, val low: Double, val code: Int, val rain: Int,
                val sunrise: String, val sunset: String, val uv: Double, val gust: Double)
 data class Air(val aqi: Int?, val dust: Int?, val pm: Int?,val pollutant:String?=null)
@@ -63,7 +63,7 @@ fun parseWeather(raw:JSONObject):Weather {
         Hour(LocalDateTime.parse(h.a("time").getString(i)),h.a("temperature_2m").optDouble(i),
             h.a("precipitation_probability").optInt(i,-1),h.a("wind_speed_10m").optDouble(i),
             h.a("weather_code").optInt(i,-1),h.a("is_day").optInt(i)==1,
-            Reading(field("relative_humidity_2m"),field("apparent_temperature"),field("dew_point_2m"),
+            HourlyConditions(field("relative_humidity_2m"),field("apparent_temperature"),field("dew_point_2m"),
                 field("uv_index"),field("surface_pressure"),field("visibility")?.div(1000),
                 field("precipitation"),field("cloud_cover"),field("cloud_cover_low"),
                 field("cloud_cover_mid"),field("cloud_cover_high"),field("wind_gusts_10m"),

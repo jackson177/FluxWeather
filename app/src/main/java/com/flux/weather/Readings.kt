@@ -6,7 +6,7 @@ import java.util.Locale
 import kotlin.math.*
 
 data class RainStep(val end:LocalDateTime,val mm:Double?)
-data class Reading(
+data class HourlyConditions(
     val humidity:Double?=null,val feels:Double?=null,val dew:Double?=null,val uv:Double?=null,
     val pressure:Double?=null,val visibility:Double?=null,val mm:Double?=null,val clouds:Double?=null,
     val low:Double?=null,val mid:Double?=null,val high:Double?=null,val gust:Double?=null,

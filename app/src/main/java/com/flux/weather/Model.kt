@@ -219,7 +219,7 @@ internal fun example():Weather {
         val sun=sin((t.hour-6)*PI/12).coerceAtLeast(0.0)
         val rain=if(t.hour in 16..18)65 else (t.hour%5)*10
         Hour(t,14+8*sun+sin(i/19.0),rain,14+5*sin(i*.45),if(rain>50)61 else 2,t.hour in 7..17,
-            Reading(73-30*sun,13+8*sun,7+4*sun,4*sun,1010+3*cos(i*.2),12+5*sin(i*.5),
+            HourlyConditions(73-30*sun,13+8*sun,7+4*sun,4*sun,1010+3*cos(i*.2),12+5*sin(i*.5),
                 if(rain>50)1.5 else 0.0,58+25*cos(i*.4),22.0,36.0,10.0,21+6*cos(i*.6),
                 38+11*cos(i*.25),9+5*sin(i*.3),6+2*sin(i*.3)))
     }
