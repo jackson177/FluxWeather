@@ -43,7 +43,7 @@ private fun network()=Constraints.Builder().setRequiredNetworkType(NetworkType.C
 fun schedule(c:Context){
     val p=Store(c).prefs
     val wm=WorkManager.getInstance(c)
-    if(p.getBoolean("rain",false)||p.getBoolean("dust",false)||WeatherWidget.ids(c).isNotEmpty()){
+    if(p.getBoolean("daily",false)||p.getBoolean("rain",false)||p.getBoolean("dust",false)||WeatherWidget.ids(c).isNotEmpty()){
         val request=PeriodicWorkRequestBuilder<WeatherWorker>(1,TimeUnit.HOURS).setConstraints(network()).build()
         wm.enqueueUniquePeriodicWork("weather",ExistingPeriodicWorkPolicy.KEEP,request)
     }else wm.cancelUniqueWork("weather")
@@ -67,6 +67,21 @@ class WeatherWorker(c:Context,args:WorkerParameters):CoroutineWorker(c,args){
             val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
                 .setContentTitle("${p.name} · $title").setContentText(body).setContentIntent(launchApp(c)).setAutoCancel(true).build()
             try {manager.notify(id,notification);prefs.edit().putLong(key,now).apply()}catch(_:SecurityException){}
+        }
+        val now=java.time.LocalDateTime.now()
+        if(prefs.getBoolean("daily",false)&&dailyDue(now,prefs.getInt("morning",8),prefs.getString("dailySent",null))){
+            val day=w.days.first()
+            val f=prefs.getBoolean("f",false)
+            val rain=if(day.rain>=0)" · ${day.rain}% precipitation" else ""
+            val body="${label(day.code)} · ↑ ${degree(day.high,f)}  ↓ ${degree(day.low,f)}$rain"
+            val notification=Notification.Builder(c,"weather").setSmallIcon(R.drawable.ic_cloud)
+                .setContentTitle("${p.name} · ${day.date.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))}")
+                .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+                .setContentIntent(launchApp(c)).setOnlyAlertOnce(true).setAutoCancel(true).build()
+            try{
+                manager.notify(3,notification)
+                prefs.edit().putString("dailySent",now.toLocalDate().toString()).apply()
+            }catch(_:SecurityException){}
         }
         val chance=w.upcoming().take(3).maxOfOrNull {it.rain}?:0
         if(prefs.getBoolean("rain",false)&&chance>=60)alert(1,"Precipitation likely","Up to $chance% chance in the next three hours.")

@@ -25,6 +25,20 @@ try:
     tap("Light")
     tap("Today")
     tap("Wind")
+    def verify_city(city):
+        labels=[n.get("text") for n in dump().iter() if n.get("text")]
+        print("Checking selected city",city,labels)
+        assert any(t.startswith(city+" · ") for t in labels)
+    verify_city("Baghdad")
+    import struct
+    width,height=struct.unpack(">II",adb("exec-out","screencap","-p")[16:24])
+    y=int(height*.28)
+    adb("shell","input","swipe",int(width*.68),y,int(width*.12),y,420)
+    time.sleep(1)
+    verify_city("Baghdad")
+    adb("shell","input","tap",width//3,y)
+    time.sleep(1)
+    verify_city("Erbil")
     (out/"light.png").write_bytes(adb("exec-out","screencap","-p"))
 finally:
     (out/"crashes.txt").write_bytes(adb("logcat","-b","crash","-d"))

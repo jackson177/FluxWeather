@@ -78,10 +78,11 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
     var layer by rememberSaveable{mutableIntStateOf(0)}
     var z by rememberSaveable{mutableIntStateOf(7)}
     var refresh by remember{mutableIntStateOf(0)}
+    val tick=haptics.current
     val cache=LocalContext.current.cacheDir
     Section(m.place.name){
-        IconButton({if(z>5)z--},enabled=z>5){Icon(Icons.Default.Remove,"Zoom out")}
-        IconButton({if(z<7)z++},enabled=z<7){Icon(Icons.Default.Add,"Zoom in")}
+        IconButton({if(z>5){z--;tick()}},enabled=z>5){Icon(Icons.Default.Remove,"Zoom out")}
+        IconButton({if(z<7){z++;tick()}},enabled=z<7){Icon(Icons.Default.Add,"Zoom in")}
         IconButton({refresh++}){Icon(Icons.Default.Refresh,"Refresh map")}
     }
     Seg(listOf("Rain","Temperature","Clouds"),layer){layer=it}
@@ -136,9 +137,15 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
         frame?.let{
             val time=Instant.ofEpochSecond(it.time).atZone(m.data?.zone?:ZoneOffset.UTC)
             Row(verticalAlignment=Alignment.CenterVertically){
-                IconButton({play=!play}){Icon(if(play)Icons.Default.Pause else Icons.Default.PlayArrow,"Play or pause")}
+                IconButton({play=!play;tick()}){Icon(if(play)Icons.Default.Pause else Icons.Default.PlayArrow,"Play or pause")}
                 Heavy(time.format(DateTimeFormatter.ofPattern("EEE HH:mm z")),16)
-                Slider(pos.toFloat(),{play=false;pos=it.roundToInt()},Modifier.weight(1f),valueRange=0f..data!!.lastIndex.coerceAtLeast(1).toFloat(),enabled=data!!.size>1)
+                Slider(pos.toFloat(),{play=false;if(pos!=it.roundToInt())tick();pos=it.roundToInt()},Modifier.weight(1f),valueRange=0f..data!!.lastIndex.coerceAtLeast(1).toFloat(),enabled=data!!.size>1)
+            }
+        }
+        if(data?.isNotEmpty()==true){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Heavy(if(layer==0)"Radar history" else "Next 12 hours",17,Modifier.weight(1f))
+                FilledTonalButton({play=false;pos=if(layer==0)data!!.lastIndex else 0;tick()}){Text(if(layer==0)"Latest" else "Now")}
             }
         }
         Sub(if(layer==0)"Recent radar · Blank areas may mean no coverage or no precipitation." else "12-hour forecast · Nine model samples centered on the selected city.")

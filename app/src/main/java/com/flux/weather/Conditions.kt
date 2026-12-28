@@ -34,96 +34,11 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 
-@Composable fun Sky(code:Int,night:Boolean=false,sz:Int=38) {
-    Canvas(Modifier.size(sz.dp).semantics{contentDescription=label(code)}){
-        val u=size.width/100
-        if(code<0)return@Canvas
-        if(code<=2){
-            val p=if(code==0)center else Offset(62*u,36*u)
-            val r=if(code==0)39*u else 29*u
-            if(night){
-                drawCircle(Color(0xffffedbe),r,p)
-                drawCircle(Color(0xff73719d),r*.89f,p+Offset(r*.36f,-r*.36f))
-            }else{
-                drawPath(Path().apply{
-                    for(i in 0..360){
-                        val a=i*PI/180
-                        val b=r*(1+.09*sin(12*a))
-                        val x=p.x+(b*cos(a)).toFloat()
-                        val y=p.y+(b*sin(a)).toFloat()
-                        if(i==0)moveTo(x,y) else lineTo(x,y)
-                    }
-                    close()
-                },Brush.verticalGradient(listOf(Color(0xffffec80),Color(0xffffa137))))
-            }
-        }
-        if(code>0){
-            val c=if(code<=2)Color(0xfffafaff) else Color(0xffc1c9ee)
-            val y=if(code>=45)49f else 64f
-            drawCircle(c,19*u,Offset(25*u,y*u))
-            drawCircle(c,25*u,Offset(47*u,(y-9)*u))
-            drawCircle(c,17*u,Offset(73*u,(y+2)*u))
-            drawRect(c,Offset(25*u,y*u),Size(48*u,19*u))
-            if(code>=51)for(i in 0..2){
-                val p=Offset((29+22*i)*u,78*u)
-                if(code in 71..77||code in 85..86)drawCircle(Color.White,6*u,p)
-                else drawLine(if(code>=95)Color.Yellow else Color(0xff67baff),p,p+Offset(-6*u,13*u),7*u,StrokeCap.Round)
-            } else if(code>=45)for(i in 0..1)drawLine(c,Offset(20*u,(78+12*i)*u),Offset(80*u,(78+12*i)*u),6*u,StrokeCap.Round)
-        }
-    }
-}
-@Composable fun Hero(m:Model,w:Weather){
-    val day=w.days.first()
-    val fg=if(w.night)Color.White else ink
-    val sky=if(w.night) listOf(Color(0xff29294c),Color(0xff575995),Color(0xffae7696))
-        else listOf(Color(0xffbcbefa),Color(0xffe3dafa),Color(0xffffc499))
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(Brush.verticalGradient(sky))
-        .pointerInput(m.cities,m.place){
-            var drag=0f
-            detectHorizontalDragGestures(onDragStart={drag=0f},onDragEnd={
-                if(abs(drag)>55.dp.toPx()&&m.cities.size>1)m.choose(m.cities[(m.cities.indexOf(m.place)-drag.sign.toInt()+m.cities.size)%m.cities.size])
-            }){_,dx->drag+=dx}
-        }){
-        Canvas(Modifier.matchParentSize()){
-            val x=size.width
-            val y=size.height
-            for((i,c) in listOf(0xff9a8ec6,0xff706ba6,0xff434476).withIndex()){
-                drawPath(Path().apply{
-                    moveTo(0f,y)
-                    for(t in 0..100){
-                        val f=t/100f
-                        lineTo(x*f,y*(1.04f+i*.068f-.27f*f+.06f*sin(f*8f+i*2)))
-                    }
-                    lineTo(x,y);close()
-                },Color(c))
-            }
-            for(i in 0..2)drawOval(ink,Offset(x*(.78f+i*.047f),y*(.72f+.045f*abs(i-1))),Size(x*.037f,y*.23f))
-        }
-        Column(Modifier.padding(21.dp).padding(bottom=29.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().springTap{m.sheet="places"}){
-                Icon(Icons.Default.LocationOn,null,tint=fg)
-                Heavy(" "+m.place.name,22,Modifier.weight(1f,false),fg)
-                Icon(Icons.Default.KeyboardArrowDown,null,tint=fg)
-                Spacer(Modifier.weight(.01f))
-                Heavy(w.local.format(DateTimeFormatter.ofPattern("MMM d")),13,color=fg)
-            }
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Heavy(m.temp(w.temp),76,Modifier.weight(1f),fg)
-                Sky(w.code,w.night,108)
-            }
-            Heavy(label(w.code),21,color=fg)
-            Heavy("Feels like ${m.temp(w.feels)}   ↑ ${m.temp(day.high)}  ↓ ${m.temp(day.low)}",15,color=fg)
-        }
-    }
-    if(m.cities.size>1)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){
-        m.cities.forEach{p->Box(Modifier.clickable{m.choose(p)}.padding(5.dp).size(if(m.place==p)20.dp else 7.dp,7.dp).background(if(m.place==p)cs.primary else muted.copy(.4f),capsule))}
-    }
-}
 fun chance(n:Int)=if(n<0)"—" else "$n%"
 @Composable fun Today(m:Model,w:Weather){
-    Hero(m,w)
+    AtAGlance(m,w)
     var mode by rememberSaveable{mutableIntStateOf(0)}
-    Section("Next 24 hours"){TextButton({m.tab=1}){Text("10 days  ›")}}
+    Section("Next 24 hours"){TextButton({m.request=1}){Text("10 days  ›")}}
     Seg(listOf("Temperature","Rain","Wind"),mode){mode=it}
     LazyRow(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
         items(w.upcoming().take(24)){h->
@@ -136,7 +51,7 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
             }
         }
     }
-    Section("Conditions"){IconButton({m.tab=3}){Icon(Icons.Default.Tune,"Customize conditions")}}
+    Section("Conditions"){IconButton({m.request=3}){Icon(Icons.Default.Tune,"Customize conditions")}}
     val d=w.days.first()
     val air=w.air
     val phase=((w.local.toLocalDate().toEpochDay()-10962)/29.53059).let{it-floor(it)}
@@ -174,6 +89,17 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
     var mode by rememberSaveable{mutableIntStateOf(0)}
     var expanded by rememberSaveable{mutableIntStateOf(-1)}
     Section(m.place.name){Sub("10 days")}
+    val warm=w.days.maxBy{it.high}
+    val wet=w.days.filter{it.rain>=0}.maxByOrNull{it.rain}
+    Row(Modifier.fillMaxWidth().padding(bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        listOf("Warmest" to warm,"Peak rain chance" to wet).forEachIndexed{i,(title,day)->
+            val tone=if(i==0)Color(0xffffd6ac) else Color(0xffc8d9ff)
+            Column(Modifier.weight(1f).clip(tile).background(tone).springTap{if(day!=null)expanded=w.days.indexOf(day)}.padding(13.dp)){
+                Heavy(title,14,color=ink)
+                Heavy(if(day==null)"—" else (if(i==0)m.temp(day.high) else chance(day.rain))+" · "+day.date.format(DateTimeFormatter.ofPattern("EEE")),19,color=ink)
+            }
+        }
+    }
     Seg(listOf("Daily","Temperature","Rain"),mode){mode=it}
     Spacer(Modifier.height(13.dp))
     val lo=w.days.minOf{it.low}
@@ -193,10 +119,11 @@ fun chance(n:Int)=if(n<0)"—" else "$n%"
         }
         Spacer(Modifier.height(9.dp))
     }
+    val motion=animations.current
     w.days.forEachIndexed{i,d->
         Column(Modifier.fillMaxWidth().padding(bottom=4.dp).clip(RoundedCornerShape(if(i==0)24.dp else 6.dp,if(i==0)24.dp else 6.dp,
             if(i==w.days.lastIndex)24.dp else 6.dp,if(i==w.days.lastIndex)24.dp else 6.dp)).background(cs.surfaceContainer)
-            .springTap{expanded=if(expanded==i)-1 else i}.padding(12.dp)){
+            .springTap{expanded=if(expanded==i)-1 else i}.then(if(motion)Modifier.animateContentSize(spring(.83f,480f)) else Modifier).padding(12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.width(64.dp)){Heavy(if(i==0&&d.date==LocalDate.now(w.zone))"Today" else d.date.format(DateTimeFormatter.ofPattern("EEE")),15);Sub(d.date.format(DateTimeFormatter.ofPattern("MMM d")))}
                 Sky(d.code,false,34)

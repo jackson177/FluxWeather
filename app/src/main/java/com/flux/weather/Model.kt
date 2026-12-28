@@ -18,6 +18,10 @@ class Model(app:Application):AndroidViewModel(app) {
     var sheet by mutableStateOf("")
     var message by mutableStateOf("")
     var tab by mutableIntStateOf(0)
+    var request by mutableStateOf<Int?>(null)
+    var vibrate by mutableStateOf(prefs.getBoolean("vibrate",true))
+    var daily by mutableStateOf(prefs.getBoolean("daily",false))
+    var morning by mutableIntStateOf(prefs.getInt("morning",8))
     var theme by mutableIntStateOf(prefs.getInt("theme",0))
     var fahrenheit by mutableStateOf(prefs.getBoolean("f",false))
     var miles by mutableStateOf(prefs.getBoolean("miles",false))
@@ -32,21 +36,35 @@ class Model(app:Application):AndroidViewModel(app) {
     fun temp(value:Double)=degree(value,fahrenheit)
     fun wind(value:Double)=speed(value,miles)
     fun save(){
-        prefs.edit().putInt("theme",theme).putBoolean("f",fahrenheit).putBoolean("miles",miles)
+        prefs.edit().putBoolean("daily",daily).putBoolean("vibrate",vibrate).putInt("morning",morning).putInt("theme",theme).putBoolean("f",fahrenheit).putBoolean("miles",miles)
             .putBoolean("motion",motion).putBoolean("extra",extra).putBoolean("dynamic",dynamic)
             .putBoolean("rain",rain).putBoolean("dust",dust).apply()
         WeatherWidget.updateAll(store.context)
         schedule(store.context)
+    }
+    private val previews=mutableStateMapOf<String,Weather>()
+    fun preview(p:Place)=if(place.key==p.key)data else previews[p.key]
+    suspend fun loadPreview(p:Place){
+        if(place.key==p.key)return
+        if(sample){previews[p.key]=example().copy(temp=16.0,code=0);return}
+        val old=previews[p.key]?:withContext(Dispatchers.IO){store.cached(p)}
+        if(old!=null)previews[p.key]=old
+        if(System.currentTimeMillis()-(old?.stamp?:0)>600000){
+            try{previews[p.key]=withContext(Dispatchers.IO){store.refresh(p)}}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){}
+        }
     }
     fun choose(p:Place){
         if(cities.none { it.key==p.key }){
             if(cities.size>=16){ message="Remove a city before saving another.";return }
             cities=cities+p
         } else cities=cities.map { if(it.key==p.key) p else it }
+        data?.let{previews[place.key]=it}
         place=p
-        persist()
+        if(!sample)persist()
         sheet=""
-        tab=0
+        request=0
         refresh()
     }
     private fun persist(){
@@ -56,6 +74,7 @@ class Model(app:Application):AndroidViewModel(app) {
     }
     fun remove(p:Place){
         if(cities.size==1)return
+        previews.remove(p.key)
         cities=cities.filterNot { it.key==p.key }
         prefs.edit().remove(p.key).apply()
         if(p.key==place.key)choose(cities.first()) else persist()

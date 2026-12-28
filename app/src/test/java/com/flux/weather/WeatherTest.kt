@@ -50,4 +50,18 @@ class WeatherTest {
         assertTrue(weather.night)
         assertEquals("—",clock(weather.days.single().sunset))
     }
+
+    @Test fun dailyWindow(){
+        val start=java.time.LocalDateTime.parse("2026-12-28T08:00")
+        assertFalse(dailyDue(start.minusMinutes(1),8,null))
+        assertTrue(dailyDue(start,8,null))
+        assertFalse(dailyDue(start.plusHours(7),8,"2026-12-28"))
+        assertTrue(dailyDue(start.plusDays(1),8,"2026-12-28"))
+    }
+    @Test fun movingPill(){
+        assertEquals(64f,pillWidth(1f),.001f)
+        assertEquals(80f,pillWidth(.5f),.001f)
+        assertTrue(coversTab(.9f,1,96f))
+        assertFalse(coversTab(.5f,1,96f))
+    }
 }

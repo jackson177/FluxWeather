@@ -1,5 +1,6 @@
 package com.flux.weather
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.pager.*
 import androidx.compose.ui.composed
 
 import androidx.compose.animation.*
@@ -50,6 +51,7 @@ class MainActivity:ComponentActivity(){
         super.onCreate(state)
         enableEdgeToEdge()
         m.sample=BuildConfig.DEBUG && intent.getBooleanExtra("demo",false)
+        if(m.sample)m.cities=listOf(baghdad,Place("Erbil",36.19,44.01,"Iraq"))
         setContent { Flux(m) }
     }
     override fun onResume(){ super.onResume(); m.refresh() }
@@ -68,13 +70,12 @@ val lilac=darkColorScheme(primary=brand,onPrimary=ink,background=Color(0xff17181
 val paper=lightColorScheme(primary=Color(0xff52519b),surface=Color(0xfff7f6ff),background=Color(0xfff7f6ff),
     surfaceContainer=Color(0xffe8e8f4),surfaceContainerHigh=Color(0xffdcdced))
 val tabs=listOf("Today","Forecast","Radar","Menu")
-val filled=listOf(Icons.Filled.WbSunny,Icons.Filled.CalendarMonth,Icons.Filled.Radar,Icons.Filled.Article)
-val outlines=listOf(Icons.Outlined.WbSunny,Icons.Outlined.CalendarMonth,Icons.Outlined.Radar,Icons.Outlined.Menu)
 fun Modifier.springTap(action:()->Unit)=composed {
     val interaction=remember{MutableInteractionSource()}
+    val tick=haptics.current
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed&&animations.current).95f else 1f,spring(.55f,620f),label="Press")
-    scale(scale).clickable(interaction,null,role=Role.Button,onClick=action)
+    scale(scale).clickable(interaction,null,role=Role.Button,onClick={tick();action()})
 }
 val pop=FontFamily(Font(R.font.pop_bold,FontWeight.Bold))
 val dm=FontFamily(Font(R.font.dm_bold,FontWeight.Bold))
@@ -94,12 +95,13 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
     return RoundedCornerShape(a,b,b,a)
 }
 @Composable fun Seg(items:List<String>,index:Int,mod:Modifier=Modifier,onChange:(Int)->Unit){
+    val tick=haptics.current
     Row(mod.clip(capsule).background(cs.surfaceContainer).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
         items.forEachIndexed{i,s->
             val active=index==i
             val bg by animateColorAsState(if(active)cs.primary else cs.surfaceContainerHigh,tween(if(animations.current)180 else 0),label="Segment")
             Box(Modifier.weight(1f).heightIn(min=43.dp).clip(ends(i,items.size)).background(bg)
-                .selectable(active,role=Role.Tab){onChange(i)}.padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
+                .selectable(active,role=Role.Tab){if(!active)tick();onChange(i)}.padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
                 Heavy(s,14,color=if(active)cs.onPrimary else cs.onSurface)
             }
         }
@@ -107,25 +109,6 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
 }
 @Composable fun AppIcon(size:Int){
     Image(painterResource(R.drawable.weather_fg),null,Modifier.size(size.dp).clip(CircleShape).background(Color.White).scale(1.8f))
-}
-@Composable fun Dock(m:Model){
-    Surface(color=cs.surfaceContainerLow){
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=8.dp)){
-            tabs.forEachIndexed{i,name->
-                val active=m.tab==i
-                val progress by animateFloatAsState(if(active)1f else 0f,
-                    if(animations.current)spring(.58f,530f) else snap(),label="Navigation")
-                Column(Modifier.weight(1f).clip(tile).selectable(active,role=Role.Tab){m.tab=i},horizontalAlignment=Alignment.CenterHorizontally){
-                    Box(Modifier.size(60.dp,33.dp),contentAlignment=Alignment.Center){
-                        Box(Modifier.fillMaxSize().graphicsLayer { scaleX=.3f+.7f*progress;alpha=progress.coerceIn(0f,1f) }.background(cs.primary,capsule))
-                        Icon(if(progress>.62f) filled[i] else outlines[i],null,tint=if(progress>.62f)cs.onPrimary else muted)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Heavy(name,13,color=if(active)cs.onSurface else muted)
-                }
-            }
-        }
-    }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Flux(m:Model){
@@ -142,30 +125,53 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
             isAppearanceLightNavigationBars=!dark
         }
     }
+    var asked by rememberSaveable{mutableStateOf(m.sample||m.store.prefs.getBoolean("dailyAsked",false)||m.daily)}
     val snackbar=remember{SnackbarHostState()}
     LaunchedEffect(m.message){if(m.message.isNotBlank()){snackbar.showSnackbar(m.message);m.message=""}}
     val enabled=m.motion && Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f
-    CompositionLocalProvider(animations provides enabled){
+    val pager=rememberPagerState(initialPage=m.tab){4}
+    val tick:()->Unit={if(m.vibrate)view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)}
+    val scope=rememberCoroutineScope()
+    fun go(i:Int){
+        scope.launch {
+            if(enabled)pager.animateScrollToPage(i,animationSpec=spring(.87f,420f))
+            else pager.scrollToPage(i)
+        }
+    }
+    LaunchedEffect(m.request){m.request?.let{m.request=null;go(it)}}
+    LaunchedEffect(pager.settledPage){
+        if(m.tab!=pager.settledPage)tick()
+        m.tab=pager.settledPage
+    }
+    CompositionLocalProvider(animations provides enabled,haptics provides tick){
         MaterialTheme(colorScheme=colors){
-            BackHandler(m.tab!=0 && m.sheet.isEmpty()){m.tab=0}
+            BackHandler(m.tab!=0 && m.sheet.isEmpty()){go(0)}
             val scrolls=List(4){rememberScrollState()}
-            Scaffold(snackbarHost={SnackbarHost(snackbar)},bottomBar={Dock(m)}){padding->
+            Scaffold(snackbarHost={SnackbarHost(snackbar)},bottomBar={Dock(pager,::go)}){padding->
                 Column(Modifier.fillMaxSize().padding(padding).widthIn(max=740.dp),horizontalAlignment=Alignment.CenterHorizontally){
                     Row(Modifier.widthIn(max=740.dp).fillMaxWidth().padding(horizontal=16.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
                         AppIcon(36)
                         Spacer(Modifier.width(10.dp))
-                        Heavy("flux "+listOf("weather","forecast","radar","menu")[m.tab],26,Modifier.weight(1f))
+                        Heavy("flux "+listOf("weather","forecast","radar","menu")[pager.currentPage],26,Modifier.weight(1f))
                         IconButton({m.sheet="places"},Modifier.background(cs.surfaceContainer,CircleShape)){Icon(Icons.Outlined.LocationOn,"Saved places")}
                         Spacer(Modifier.width(9.dp))
                         Box(Modifier.size(43.dp).border(2.dp,cs.primary,CircleShape).padding(4.dp).clip(CircleShape)
-                            .background(cs.primaryContainer).springTap{m.tab=3},contentAlignment=Alignment.Center){
+                            .background(cs.primaryContainer).springTap{go(3)},contentAlignment=Alignment.Center){
                             Icon(Icons.Filled.Person,"Preferences",tint=cs.onPrimaryContainer)
                         }
                     }
                     if(m.sample)Sub("Preview · sample weather")
-                    if(m.busy)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                    AnimatedContent(m.tab,transitionSpec={fadeIn(tween(if(enabled)180 else 0)) togetherWith fadeOut(tween(if(enabled)110 else 0))},label="Tabs"){tab->
-                        Column(Modifier.widthIn(max=740.dp).fillMaxSize().verticalScroll(scrolls[tab]).padding(horizontal=15.dp)){
+                    Box(Modifier.height(2.dp)){if(m.busy)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))}
+                    HorizontalPager(pager,Modifier.fillMaxSize(),verticalAlignment=Alignment.Top){tab->
+                        Column(Modifier.widthIn(max=740.dp).fillMaxSize().graphicsLayer{
+                            if(enabled){
+                                val distance=abs(pager.getOffsetDistanceInPages(tab)).coerceIn(0f,1f)
+                                alpha=1f-distance*.48f
+                                scaleX=1f-distance*.035f
+                                scaleY=scaleX
+                            }
+                        }.verticalScroll(scrolls[tab]).padding(horizontal=15.dp)){
+                            if(tab==0)Hero(m)
                             val w=m.data
                             if(tab<2 && m.error){
                                 Text(if(w==null)"Couldn’t load ${m.place.name}. Check your connection or choose a city." else "Offline · showing saved weather",color=cs.error)
@@ -179,13 +185,30 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                                     }
                                     if(w.days.first().date!=LocalDate.now(w.zone))Sub("Saved forecast for ${w.days.first().date}")
                                 } else if(m.busy) Box(Modifier.fillMaxWidth().height(230.dp).background(cs.surfaceContainer,tile),contentAlignment=Alignment.Center){CircularProgressIndicator()}
-                                2 -> key(m.place.key){Radar(m)}
+                                2 -> if(pager.currentPage==2 || m.tab==2)key(m.place.key){Radar(m)}
                                 else -> Menu(m)
                             }
                             Spacer(Modifier.height(22.dp))
                         }
                     }
                 }
+            }
+            if(!asked && m.data!=null && m.sheet.isEmpty()){
+                fun close(){asked=true;m.store.prefs.edit().putBoolean("dailyAsked",true).apply()}
+                val permission=androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                ){allowed->
+                    if(allowed){m.daily=true;m.save()}
+                    else m.message="Daily forecast is off. Enable it later in Menu."
+                    close()
+                }
+                AlertDialog(onDismissRequest={close()},title={Heavy("Morning forecast",22)},
+                    text={Text("Get the high, low and rain chance for your selected city each day after 8 AM. You can change the time in Menu.")},
+                    confirmButton={TextButton({
+                        if(Build.VERSION.SDK_INT>=33)permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        else {m.daily=true;m.save();close()}
+                    }){Text("Enable")}},
+                    dismissButton={TextButton({close()}){Text("Not now")}})
             }
             if(m.sheet.isNotEmpty()) ModalBottomSheet(onDismissRequest={m.sheet=""}){
                 if(m.sheet=="places") Places(m) else {

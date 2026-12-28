@@ -108,3 +108,6 @@ class Store(val context:Context) {
         return w
     }
 }
+
+fun dailyDue(now:LocalDateTime,hour:Int,last:String?) =
+    now.hour>=hour && now.toLocalDate().toString()!=last

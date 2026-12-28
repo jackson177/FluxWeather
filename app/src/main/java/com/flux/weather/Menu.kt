@@ -99,7 +99,7 @@ import androidx.compose.ui.semantics.Role
     val c=LocalContext.current
     var pending by rememberSaveable{mutableIntStateOf(0)}
     val ask=rememberLauncherForActivityResult(RequestPermission()){
-        if(it){if(pending==1)m.rain=true else m.dust=true;m.save()}
+        if(it){when(pending){1->m.rain=true;2->m.dust=true;else->m.daily=true};m.save()}
         else m.message="Allow notifications in Android settings to receive alerts."
     }
     fun notify(id:Int,on:Boolean){
@@ -107,7 +107,7 @@ import androidx.compose.ui.semantics.Role
             pending=id;ask.launch(POST_NOTIFICATIONS)
         }else if(on&&!c.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()){
             m.message="Enable notifications in Android settings."
-        }else{if(id==1)m.rain=on else m.dust=on;m.save()}
+        }else{when(id){1->m.rain=on;2->m.dust=on;else->m.daily=on};m.save()}
     }
     Section("Saved cities"){FilledTonalButton({m.sheet="places"}){Icon(Icons.Default.Add,null);Text(" Add")}}
     m.cities.forEach{p->
@@ -123,12 +123,19 @@ import androidx.compose.ui.semantics.Role
     Spacer(Modifier.height(9.dp))
     if(Build.VERSION.SDK_INT>=31)Setting("Wallpaper colors","Use your Material You palette",m.dynamic){m.dynamic=it;m.save()}
     Setting("Expressive motion","Spring feedback and transitions",m.motion){m.motion=it;m.save()}
+    Setting("Haptic feedback","Light taps for swipes and selections",m.vibrate){m.vibrate=it;m.save()}
     Setting("More conditions","Air quality, dust, moon and visibility",m.extra){m.extra=it;m.save()}
     Section("Units")
     Seg(listOf("Celsius °C","Fahrenheit °F"),if(m.fahrenheit)1 else 0){m.fahrenheit=it==1;m.save()}
     Spacer(Modifier.height(8.dp))
     Seg(listOf("km/h","mph"),if(m.miles)1 else 0){m.miles=it==1;m.save()}
     Section("Alerts")
+    Setting("Daily forecast","Today's high, low and rain chance for ${m.place.name}",m.daily){notify(3,it)}
+    if(m.daily){
+        Sub("First refresh after this time · device time")
+        Seg(listOf("6 AM","7 AM","8 AM","9 AM"),m.morning-6){m.morning=it+6;m.save()}
+        Spacer(Modifier.height(10.dp))
+    }
     Setting("Precipitation","60% or higher in the next 3 hours",m.rain){notify(1,it)}
     Setting("Dust","Estimated level of 100 µg/m³ or more",m.dust){notify(2,it)}
     Sub("The widget and alerts check your selected city about hourly. Delivery depends on Android. These are forecast reminders, not emergency warnings.")
@@ -145,7 +152,8 @@ import androidx.compose.ui.semantics.Role
     TextButton({runCatching{uri.openUri(url)}}){Text(title+" ↗")}
 }
 @Composable fun Setting(title:String,summary:String,on:Boolean,change:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth().padding(bottom=5.dp).clip(tile).background(cs.surfaceContainer).toggleable(on,role=Role.Switch,onValueChange=change).padding(17.dp),verticalAlignment=Alignment.CenterVertically){
+    val tick=haptics.current
+    Row(Modifier.fillMaxWidth().padding(bottom=5.dp).clip(tile).background(cs.surfaceContainer).toggleable(on,role=Role.Switch,onValueChange={tick();change(it)}).padding(17.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){Heavy(title,17);Sub(summary)}
         Switch(on,null)
     }
