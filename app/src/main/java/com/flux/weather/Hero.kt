@@ -281,9 +281,9 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
         Spacer(Modifier.height(9.dp))
         Crossfade(headline to detail,animationSpec=tween(if(motion)170 else 0),label="Forecast summary"){(summary,rain)->
             Row(verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.size(38.dp).background(cs.primary,capsule),contentAlignment=Alignment.Center){
-                    if(end==null)Icon(Icons.Default.Schedule,null,tint=cs.onPrimary)
-                    else Sky(end.code,!end.daylight,30)
+                Box(Modifier.size(38.dp),contentAlignment=Alignment.Center){
+                    if(end==null)Icon(Icons.Default.Schedule,null,tint=color)
+                    else Sky(end.code,!end.daylight,38)
                 }
                 Column(Modifier.weight(1f).padding(start=10.dp)){
                     Heavy(summary,15,color=color,lines=2)
