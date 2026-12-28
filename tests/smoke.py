@@ -14,11 +14,12 @@ def tap(name):
 # The CI runner shares memory between the Android emulator and the release build.
 if os.environ.get("GITHUB_ACTIONS"):
     sp.run(["./gradlew","--stop"],check=True,timeout=90)
-    adb("shell","setprop","debug.hwui.renderer","skiagl")
+    boot_log=sp.Popen(["adb","logcat","-v","brief","-s","AndroidRuntime","ActivityManager","ActivityTaskManager","OpenGLRenderer","libc","DEBUG","HWUI","SurfaceFlinger","am_crash","lmkd"],stdout=(out/"boot.txt").open("wb"),stderr=sp.STDOUT)
+    print(adb("shell","wm","size"),flush=True)
     print("Runner free disk",__import__("shutil").disk_usage("."),flush=True)
-adb("install","-g","app/build/outputs/apk/debug/app-debug.apk")
+print(adb("install","-g","app/build/outputs/apk/debug/app-debug.apk"),flush=True)
 adb("shell","cmd","uimode","night","yes")
-adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity","--ez","demo","true")
+print(adb("shell","am","start","-W","-n","com.flux.weather.debug/com.flux.weather.MainActivity","--ez","demo","true"),flush=True)
 time.sleep(4)
 try:
     import struct
@@ -142,4 +143,5 @@ try:
         time.sleep(6)
         (out/"live-chance.png").write_bytes(adb("exec-out","screencap","-p"))
 finally:
+    if os.environ.get("GITHUB_ACTIONS"): boot_log.terminate()
     (out/"crashes.txt").write_bytes(adb("logcat","-b","crash","-d"))
