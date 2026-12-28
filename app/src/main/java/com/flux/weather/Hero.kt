@@ -254,7 +254,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
         }.padding(horizontal=16.dp,vertical=12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f).padding(end=6.dp)){
-                Heavy(m.place.name+" · "+m.temp(w.temp),20,color=color)
+                Heavy(m.place.name+" · "+m.temp(w.temp),20,color=cs.onSurface)
                 Heavy("Feels like "+m.temp(w.feels),13,color=color.copy(.78f))
             }
             if(next.isNotEmpty())Column(horizontalAlignment=Alignment.End){
@@ -281,8 +281,8 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
         Spacer(Modifier.height(9.dp))
         Crossfade(headline to detail,animationSpec=tween(if(motion)170 else 0),label="Forecast summary"){(summary,rain)->
             Row(verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.size(38.dp).background(color,capsule),contentAlignment=Alignment.Center){
-                    if(end==null)Icon(Icons.Default.Schedule,null,tint=accent)
+                Box(Modifier.size(38.dp).background(cs.primary,capsule),contentAlignment=Alignment.Center){
+                    if(end==null)Icon(Icons.Default.Schedule,null,tint=cs.onPrimary)
                     else Sky(end.code,!end.daylight,30)
                 }
                 Column(Modifier.weight(1f).padding(start=10.dp)){

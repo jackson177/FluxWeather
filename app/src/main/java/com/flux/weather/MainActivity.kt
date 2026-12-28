@@ -98,8 +98,7 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
         items.forEachIndexed{i,s->
             val active=index==i
             val bg by animateColorAsState(if(active)cs.primary else cs.surfaceContainerHigh,tween(if(animations.current)180 else 0),label="Segment")
-            val radius by animateDpAsState(if(active)24.dp else 7.dp,
-                if(animations.current)tween(180) else snap(),label="Selected corners")
+            val radius = 8.dp
             val start=if(i==0)24.dp else radius
             val end=if(i==items.lastIndex)24.dp else radius
             Box(Modifier.weight(1f).heightIn(min=43.dp).clip(RoundedCornerShape(start,end,end,start)).background(bg)
@@ -122,20 +121,20 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
         targetValue=if(compact)0f else 1f,
         animationSpec=if(animations.current)tween(210,easing=FastOutSlowInEasing) else snap(),
         label="New city width")
-    val extra=84.dp*LocalDensity.current.fontScale.coerceIn(1f,1.8f)
-    val shape=RoundedCornerShape(18.dp+6.dp*progress)
+    val extra=90.dp*LocalDensity.current.fontScale.coerceIn(1f,1.8f)
+    val shape=RoundedCornerShape(16.dp)
     val tick=haptics.current
     // Hold the trailing edge still while the leading edge and plus slide together.
     Box(Modifier.width(56.dp+extra).height(56.dp),contentAlignment=Alignment.CenterEnd){
-        Box(Modifier.width(56.dp+extra*progress).fillMaxHeight().shadow(5.dp,shape).clip(shape)
+        Box(Modifier.width(56.dp+extra*progress).fillMaxHeight().shadow(2.dp,shape).clip(shape)
             .background(cs.primary).semantics(mergeDescendants=true){
                 contentDescription="New city"
                 stateDescription=if(compact)"Collapsed" else "Expanded"
             }.clickable(role=Role.Button){tick();open()},contentAlignment=Alignment.CenterStart){
             Icon(Icons.Rounded.Add,null,Modifier.padding(start=16.dp).size(24.dp),tint=cs.onPrimary)
-            if(progress>0f)Text("New city",Modifier.offset(x=48.dp).wrapContentWidth(Alignment.Start,unbounded=true)
+            if(progress>0f)Text("New city",Modifier.offset(x=52.dp).wrapContentWidth(Alignment.Start,unbounded=true)
                 .graphicsLayer{alpha=((progress-.22f)/.78f).coerceIn(0f,1f)}
-                .clearAndSetSemantics{},color=cs.onPrimary,fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                .clearAndSetSemantics{},color=cs.onPrimary,fontSize=16.sp,fontWeight=FontWeight.ExtraBold,maxLines=1)
         }
     }
 }
