@@ -108,7 +108,11 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
         items.forEachIndexed{i,s->
             val active=index==i
             val bg by animateColorAsState(if(active)cs.primary else cs.surfaceContainerHigh,tween(if(animations.current)180 else 0),label="Segment")
-            Box(Modifier.weight(1f).heightIn(min=43.dp).clip(ends(i,items.size)).background(bg)
+            val radius by animateDpAsState(if(active)24.dp else 7.dp,
+                if(animations.current)spring(.8f,460f) else snap(),label="Selected corners")
+            val start=if(i==0)24.dp else radius
+            val end=if(i==items.lastIndex)24.dp else radius
+            Box(Modifier.weight(1f).heightIn(min=43.dp).clip(RoundedCornerShape(start,end,end,start)).background(bg)
                 .selectable(active,role=Role.Tab){if(!active)tick();onChange(i)}.padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
                 Heavy(s,14,color=if(active)cs.onPrimary else cs.onSurface)
             }
@@ -160,7 +164,12 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                     Row(Modifier.widthIn(max=740.dp).fillMaxWidth().padding(horizontal=16.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
                         AppIcon(36)
                         Spacer(Modifier.width(10.dp))
-                        Heavy("flux "+listOf("weather","forecast","radar","menu")[pager.currentPage],26,Modifier.weight(1f))
+                        BoxWithConstraints(Modifier.weight(1f)){
+                            val page=listOf("weather","forecast","radar","menu")[pager.currentPage]
+                            val room=maxWidth.value/LocalDensity.current.fontScale
+                            val title=if(room<140f)page else "flux $page"
+                            Heavy(title,when{room>=182f->26;room>=155f->22;else->19})
+                        }
                         IconButton({m.sheet="places"},Modifier.background(cs.surfaceContainer,CircleShape)){Icon(Icons.Outlined.LocationOn,"Saved places")}
                         Spacer(Modifier.width(9.dp))
                         Box(Modifier.size(43.dp).border(2.dp,cs.primary,CircleShape).padding(4.dp).clip(CircleShape)
