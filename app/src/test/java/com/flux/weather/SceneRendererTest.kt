@@ -4,15 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SceneRendererTest {
-    @Test fun fullCardAndPreviewKeepFrogInFrame(){
-        for(focus in listOf(.4f,.48f,.5f,.6f)) for(span in listOf(160,900,1100,1774)){
-            val anchor=if(span<200).5f else .68f
-            val left=SceneRenderer.cropLeft(1774,span,focus,anchor)
-            assertTrue(left>=0 && left+span<=1774)
-            assertTrue(1774*focus in left.toFloat()..(left+span).toFloat())
-        }
+    @Test fun nativeSizePreservesEveryPixel(){
+        val src=IntArray(42){0xff000000.toInt() or (it*98765)}
+        assertArrayEquals(src,SceneRenderer.resample(src,7,6,7,6))
     }
-    @Test fun swanSceneIsCenteredInPill(){
-        assertEquals(792,SceneRenderer.cropLeft(1774,120,.48f,.5f))
+    @Test fun flatColorAndTransparencyRemainStable(){
+        val value=0x80551832.toInt()
+        for(w in listOf(2,14,30)){
+            assertTrue(SceneRenderer.resample(IntArray(80){value},10,8,w,w).all{it==value})
+        }
+        val edge=SceneRenderer.resample(intArrayOf(0,-1,0,-1),2,2,9,9)
+        assertTrue(edge.all{(it ushr 24)==(it and 255)})
     }
 }

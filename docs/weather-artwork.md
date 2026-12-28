@@ -1,10 +1,8 @@
 # Weather artwork
 
-The 18 frog scenes in version 1.4.0 are AI-generated reinterpretations of the earlier weather illustrations. The swan scene was redrawn using the previous image as a reference. It provided the visual reference for the other 17 scenes. Each scene is packaged as a 1774 × 887 WebP and shared between the hero carousel and the launcher widgets. The table below records the earlier references for each weather condition.
+Google weather artwork from [bignutty/google-weather-icons](https://gitlab.com/bignutty/google-weather-icons). The mobile Froggie v2 scenes use lossless WebP from the [original PNG mirror](https://github.com/bignutty/google-weather-icons/tree/main/froggie/v2/mobile/sm_l) at 1944 × 320. The app bundles [Hyla v1](https://gitlab.com/bignutty/google-weather-icons/-/tree/77d1697cead6d4e3f24f265cb15ee9586a3f60b3/icons/weather/v1) SVGs in light and dark palettes under `app/src/main/assets/hyla`. The mixed precipitation asset comes from v0. Run `python3 app/import_hyla.py` to refresh the pinned files. The APK reads only local icons. The artwork retains its original ownership. Verify redistribution rights before publishing.
 
-The Hyla icons come from [bignutty/google-weather-icons](https://gitlab.com/bignutty/google-weather-icons). The app bundles [Hyla v1](https://gitlab.com/bignutty/google-weather-icons/-/tree/77d1697cead6d4e3f24f265cb15ee9586a3f60b3/icons/weather/v1) SVGs in light and dark palettes under `app/src/main/assets/hyla`. The mixed precipitation asset comes from v0. Run `python3 app/import_hyla.py` to refresh the pinned files. The APK reads only local icons. The artwork retains its original ownership. Verify redistribution rights before publishing.
-
-| Android resource | Earlier scene reference |
+| Android resource | Source |
 | --- | --- |
 | frog1 | [01_Sunny_Day_Default_UrbanCityPark.png](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/froggie/v2/mobile/sm_l/01_Sunny_Day_Default_UrbanCityPark.png) |
 | frog24 | [24_Clear_Night_Default_MushroomHouse.png](https://gitlab.com/bignutty/google-weather-icons/-/blob/main/froggie/v2/mobile/sm_l/24_Clear_Night_Default_MushroomHouse.png) |

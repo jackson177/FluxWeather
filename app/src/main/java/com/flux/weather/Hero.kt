@@ -67,22 +67,22 @@ internal fun hylaIcon(code:Int,night:Boolean):String {
     coil.compose.AsyncImage(request,label(code),Modifier.size(sz.dp))
 }
 internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
-    0 -> if(night)R.drawable.frog24 to .48f else R.drawable.frog1 to .5f
-    1 -> if(night)R.drawable.frog48 to .48f else R.drawable.frog35 to .48f
-    2 -> if(night)R.drawable.frog75 to .48f else R.drawable.frog55 to .48f
-    45,48 -> if(night)R.drawable.frog279 to .5f else R.drawable.frog266 to .48f
-    in 51..61 -> if(night)R.drawable.frog148 to .5f else R.drawable.frog136 to .5f
-    in 71..77,85,86 -> if(night)R.drawable.frog239 to .5f else R.drawable.frog234 to .48f
-    in 62..67,in 80..82 -> if(night)R.drawable.frog164 to .5f else R.drawable.frog154 to .48f
-    in 95..99 -> if(night)R.drawable.frog185 to .5f else R.drawable.frog178 to .48f
-    else -> if(night)R.drawable.frog285 to .5f else R.drawable.frog113 to .5f
+    0 -> if(night)R.drawable.frog24 to .48f else R.drawable.frog1 to .30f
+    1 -> if(night)R.drawable.frog48 to .47f else R.drawable.frog35 to .47f
+    2 -> if(night)R.drawable.frog75 to .20f else R.drawable.frog55 to .43f
+    45,48 -> if(night)R.drawable.frog279 to .48f else R.drawable.frog266 to .39f
+    in 51..61 -> if(night)R.drawable.frog148 to .36f else R.drawable.frog136 to .49f
+    in 71..77,85,86 -> if(night)R.drawable.frog239 to .49f else R.drawable.frog234 to .49f
+    in 62..67,in 80..82 -> if(night)R.drawable.frog164 to .49f else R.drawable.frog154 to .30f
+    in 95..99 -> if(night)R.drawable.frog185 to .37f else R.drawable.frog178 to .37f
+    else -> if(night)R.drawable.frog285 to .49f else R.drawable.frog113 to .27f
 }
 
-@Composable private fun panoramaImage(art:Int, focus:Float):SceneFrame? {
+@Composable private fun panoramaImage(art:Int, focus:Float, width:Int, height:Int):SceneFrame? {
     val res = LocalContext.current.resources
-    return key(art) {
+    return key(art,width,height) {
         produceState<SceneFrame?>(null) {
-            value=withContext(Dispatchers.Default){SceneRenderer.load(res,art,focus)}
+            value=withContext(Dispatchers.Default){SceneRenderer.load(res,art,focus,width,height)}
         }.value
     }
 }
@@ -99,32 +99,29 @@ internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(bg))
         .semantics(mergeDescendants=true){contentDescription=if(p==null)act else "$act ${p.name}"}.clickable(onClick=action)){
         val full=width
-        val frame=panoramaImage(art,focus)
+        val highSubject=art==R.drawable.frog113 || art==R.drawable.frog234 ||
+            art==R.drawable.frog266 || art==R.drawable.frog154 || art==R.drawable.frog75
+        val density=LocalDensity.current
+        val heightPx=with(density){(if(highSubject)146.dp else 160.dp).roundToPx().coerceAtMost(420)}
+        val h=with(density){heightPx.toDp()}
+        val frame=panoramaImage(art,focus,with(density){width.roundToPx()},heightPx)
         if(frame!=null){
             val bitmap=remember(frame){frame.image.asImageBitmap()}
-            val sky=cs.primaryContainer
-            val lift=if(art==R.drawable.frog55).15f else .08f
-            Canvas(Modifier.matchParentSize()){
-                val fraction=abs(distance()).coerceAtMost(1f)
-                val anchor=.69f-.19f*fraction
-                val imageHeight=max(size.height*(1f-lift),size.width*bitmap.height/bitmap.width)
-                val span=(size.width*bitmap.height/imageHeight).roundToInt().coerceIn(1,bitmap.width)
-                val left=SceneRenderer.cropLeft(bitmap.width,span,frame.focus,anchor)
-                val top=if(imageHeight<=size.height)(size.height-imageHeight).roundToInt() else ((size.height-imageHeight)/2).roundToInt()
-                val destWidth=size.width.roundToInt()
-                if(top>0)drawImage(bitmap,srcOffset=IntOffset(left,0),srcSize=IntSize(span,1),
-                    dstSize=IntSize(destWidth,top))
-                drawImage(bitmap,srcOffset=IntOffset(left,0),srcSize=IntSize(span,bitmap.height),
-                    dstOffset=IntOffset(0,top),dstSize=IntSize(destWidth,imageHeight.roundToInt()),
-                    filterQuality=FilterQuality.High)
-                // Only shade the reading area. Leave the illustration clear in the side previews.
-                val strength=(1f-1.65f*fraction).coerceIn(0f,1f)
-                if(strength>0f) {
-                    drawRect(Brush.horizontalGradient(0f to sky.copy(.91f),.28f to sky.copy(.79f),
-                        .59f to sky.copy(0f)),alpha=strength)
-                    drawRect(Brush.verticalGradient(0f to sky.copy(.53f),.3f to sky.copy(0f)),alpha=strength)
-                }
+            Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(h)){
+                val anchor=.72f-.22f*abs(distance()).coerceAtMost(1f)
+                val left=(bitmap.width*frame.focus-size.width*anchor).roundToInt()
+                    .coerceIn(0,(bitmap.width-size.width.roundToInt()).coerceAtLeast(0))
+                drawImage(bitmap,topLeft=Offset(-left.toFloat(),size.height-bitmap.height))
             }
+            val sky=cs.primaryContainer
+            // Extend the transparent horizon into the sky and preserve contrast at the temperature.
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to sky, .21f to sky, .29f to sky.copy(alpha=0f))))
+            Box(Modifier.matchParentSize().graphicsLayer{
+                alpha=(1f-abs(distance())*1.6f).coerceIn(0f,1f)
+            }.background(Brush.radialGradient(listOf(sky,sky.copy(.90f),sky.copy(0f)),
+                center=with(LocalDensity.current){Offset(39.dp.toPx(),90.dp.toPx())},
+                radius=with(LocalDensity.current){106.dp.toPx()})))
         }
         if(p==null){
             Box(Modifier.matchParentSize().background(ink.copy(.42f)),contentAlignment=Alignment.Center){
@@ -138,7 +135,7 @@ internal fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                         Heavy(" "+p.name,16,Modifier.widthIn(max=full-128.dp),text)
                     }
                     if(w!=null){
-                        Box(Modifier.align(Alignment.TopEnd).padding(12.dp)){Sky(w.code,night,50)}
+                        Box(Modifier.align(Alignment.TopEnd).padding(11.dp)){Sky(w.code,night,62)}
                         Column(Modifier.padding(start=17.dp,top=54.dp)){
                             Heavy(m.temp(w.temp),54,color=text)
                             Heavy(label(w.code),15,Modifier.background(cs.primaryContainer.copy(.96f),capsule).padding(horizontal=10.dp,vertical=5.dp),text)
