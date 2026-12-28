@@ -46,7 +46,10 @@ private class Grid(p:Place,val z:Int){
             if(j !in 0 until n)continue
             val key="$z/${(i+n)%n}/$j"
             val file=File(cache,"osm-"+key.replace('/','-')+".png")
-            val tile=if(path.isEmpty()){
+            val tile=if(path=="coverage"){
+                val bytes=download("https://tilecache.rainviewer.com/v2/coverage/0/256/$key/0/0_0.png")
+                BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+            }else if(path.isEmpty()){
                 if(!file.exists()||System.currentTimeMillis()-file.lastModified()>7*86400000L){
                     val bytes=download("https://tile.openstreetmap.org/$key.png")
                     file.writeBytes(bytes)
@@ -92,6 +95,9 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
         value=null;value=withContext(Dispatchers.IO){runCatching{grid.map(cache)}}
     }
     key(grid,layer==0){
+        val mask by produceState<ImageBitmap?>(null){
+            if(layer==0)value=withContext(Dispatchers.IO){runCatching{grid.map(cache,"coverage")}.getOrNull()}
+        }
         var data by remember{mutableStateOf<List<Frame>?>(null)}
         var pos by remember{mutableIntStateOf(0)}
         var play by remember{mutableStateOf(false)}
@@ -101,7 +107,7 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
             data=list
         }
         val frame=data?.getOrNull(pos)
-        val images=remember{mutableMapOf<String,ImageBitmap>()}
+        val images=remember{java.util.concurrent.ConcurrentHashMap<String,ImageBitmap>()}
         var overlay by remember(frame){mutableStateOf<Result<ImageBitmap>?>(null)}
         LaunchedEffect(frame,play){
             if(frame!=null){
@@ -118,14 +124,18 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(tile).background(cs.surfaceContainer),contentAlignment=Alignment.Center){
             map?.getOrNull()?.let{Image(it,"Map of ${m.place.name}",Modifier.fillMaxSize())}
+            mask?.let{Image(it,"Outside radar coverage",Modifier.fillMaxSize(),alpha=.40f)}
             overlay?.getOrNull()?.let{Image(it,"Precipitation",Modifier.fillMaxSize())}
             if(layer!=0&&frame!=null){
                 Column(Modifier.fillMaxSize().padding(5.dp),verticalArrangement=Arrangement.SpaceAround){
                     repeat(3){r->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround){
                         repeat(3){c->
                             val i=r*3+c
+                            val fraction=if(layer==1)((frame.temps[i]+10)/55.0).toFloat() else frame.clouds[i]/100f
+                            val tone=lerp(Color(0xff234a92),if(layer==1) Color(0xffb53624) else Color(0xff484756),fraction.coerceIn(0f,1f))
+                            val tint by animateColorAsState(tone,tween(if(animations.current)300 else 0),label="Forecast point")
                             Heavy(if(layer==1)m.temp(frame.temps[i]) else chance(frame.clouds[i]),15,
-                                Modifier.background(if(i==4)ink else Color(0xff424461),capsule).padding(9.dp),Color.White)
+                                Modifier.border(if(i==4)3.dp else 1.dp,Color.White,capsule).background(tint,capsule).padding(10.dp),Color.White)
                         }
                     }}
                 }
@@ -136,8 +146,9 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
             Text("Map or layer unavailable. Check the connection and refresh.",color=cs.error)
         frame?.let{
             val time=Instant.ofEpochSecond(it.time).atZone(m.data?.zone?:ZoneOffset.UTC)
-            Row(verticalAlignment=Alignment.CenterVertically){
-                IconButton({play=!play;tick()}){Icon(if(play)Icons.Default.Pause else Icons.Default.PlayArrow,"Play or pause")}
+            Row(Modifier.fillMaxWidth().padding(top=10.dp).background(cs.surfaceContainer,tile).padding(9.dp),verticalAlignment=Alignment.CenterVertically){
+                FilledIconButton({play=!play;tick()}){Icon(if(play)Icons.Default.Pause else Icons.Default.PlayArrow,"Play or pause")}
+                Spacer(Modifier.width(6.dp))
                 Heavy(time.format(DateTimeFormatter.ofPattern("EEE HH:mm z")),16)
                 Slider(pos.toFloat(),{play=false;if(pos!=it.roundToInt())tick();pos=it.roundToInt()},Modifier.weight(1f),valueRange=0f..data!!.lastIndex.coerceAtLeast(1).toFloat(),enabled=data!!.size>1)
             }
@@ -148,7 +159,17 @@ private fun frames(g:Grid,rain:Boolean):List<Frame>{
                 FilledTonalButton({play=false;pos=if(layer==0)data!!.lastIndex else 0;tick()}){Text(if(layer==0)"Latest" else "Now")}
             }
         }
-        Sub(if(layer==0)"Recent radar · Blank areas may mean no coverage or no precipitation." else "12-hour forecast · Nine model samples centered on the selected city.")
+        if(layer==0){
+            Sub(if(mask==null)"Blank areas may mean no coverage or no precipitation."
+                else "Shaded areas have no radar coverage. The dot marks the selected city.")
+        }else{
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Sub(if(layer==1)m.temp(-10.0) else "Clear")
+                Box(Modifier.padding(horizontal=10.dp).weight(1f).height(10.dp).background(Brush.horizontalGradient(listOf(Color(0xff234a92),if(layer==1)Color(0xffb53624) else Color(0xff484756))),capsule))
+                Sub(if(layer==1)m.temp(45.0) else "Overcast")
+            }
+            Sub("Nine forecast points · The center is your selected city.")
+        }
         Source("© OpenStreetMap contributors","https://www.openstreetmap.org/copyright")
         if(layer==0)Source("Radar by RainViewer","https://www.rainviewer.com/") else Source("Forecast by Open-Meteo","https://open-meteo.com/")
     }

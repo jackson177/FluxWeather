@@ -133,7 +133,8 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
         BoxWithConstraints(Modifier.fillMaxWidth().height(222.dp).clipToBounds()){
             val gap=9.dp
             val peek=58.dp
-            val active=maxWidth-gap-peek
+            val available=maxWidth
+            val active=available-gap-peek
             val stride=with(LocalDensity.current){(active+gap).toPx()}
             val rtl=if(LocalLayoutDirection.current==LayoutDirection.Rtl)-1 else 1
             val drag=rememberDraggableState{dx->position-=rtl*dx/stride}
@@ -148,7 +149,7 @@ private fun scene(code:Int,night:Boolean):Pair<Int,Float> = when(code){
                     val p=if(n==1&&i!=first)null else city(i)
                     val cw=when{d<=0->active*(1+d);d<=1->active*(1-d)+peek*d;else->peek}
                     val x=when{d<=0->0.dp;d<=1->(active+gap)*d;else->active+gap+(peek+gap)*(d-1)}
-                    if(cw>1.dp&&x<maxWidth)key(i,p?.key){
+                    if(cw>1.dp&&x<available)key(i,p?.key){
                         if(p!=null)LaunchedEffect(p.key,m.place.key){delay(180);m.loadPreview(p)}
                         Box(Modifier.offset(x=x).width(cw).fillMaxHeight()){
                             CityCard(m,p,d,active){

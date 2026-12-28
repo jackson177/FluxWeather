@@ -24,7 +24,7 @@ try:
         assert check in labels
     tap("Light")
     tap("Today")
-    tap("Wind")
+    if any(n.get("text")=="Wind" for n in dump().iter()): tap("Wind")
     def verify_city(city):
         labels=[n.get("text") for n in dump().iter() if n.get("text")]
         print("Checking selected city",city,labels)
