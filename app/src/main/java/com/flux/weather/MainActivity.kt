@@ -228,6 +228,10 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                             val title=if(room<115f)page else "flux $page"
                             Heavy(title,when{room>=182f->26;room>=155f->22;else->19})
                         }
+                        IconButton({m.sheet="compare"},Modifier.background(cs.surfaceContainer,CircleShape)){
+                            Icon(Icons.Outlined.CompareArrows,"Compare cities")
+                        }
+                        Spacer(Modifier.width(6.dp))
                         IconButton({m.sheet="places"},Modifier.background(cs.surfaceContainer,CircleShape)){Icon(Icons.Outlined.LocationOn,"Saved places")}
                         Spacer(Modifier.width(9.dp))
                         Profile(m){go(3)}
@@ -290,7 +294,8 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                     dismissButton={TextButton({close()}){Text("Not now")}})
             }
             if(m.sheet.isNotEmpty()) ModalBottomSheet(onDismissRequest={m.sheet=""}){
-                if(m.sheet=="places") Places(m) else {
+                if(m.sheet=="compare") CityComparison(m)
+                else if(m.sheet=="places") Places(m) else {
                     Column(Modifier.padding(horizontal=22.dp,vertical=15.dp)){
                         Heavy(m.sheet.substringBefore("\n"),23,lines=3)
                         Spacer(Modifier.height(12.dp))

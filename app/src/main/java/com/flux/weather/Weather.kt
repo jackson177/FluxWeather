@@ -61,7 +61,7 @@ fun parseWeather(raw:JSONObject):Weather {
         fun aq(key:String)=j?.let{airHours?.optJSONArray(key)?.optDouble(it)?.takeIf{n->n.isFinite()}}
 
         Hour(LocalDateTime.parse(h.a("time").getString(i)),h.a("temperature_2m").optDouble(i),
-            h.a("precipitation_probability").optInt(i,-1),h.a("wind_speed_10m").optDouble(i),
+            h.optJSONArray("precipitation_probability")?.optInt(i,-1)?.takeIf{it in 0..100} ?: -1,h.a("wind_speed_10m").optDouble(i),
             h.a("weather_code").optInt(i,-1),h.a("is_day").optInt(i)==1,
             HourlyConditions(field("relative_humidity_2m"),field("apparent_temperature"),field("dew_point_2m"),
                 field("uv_index"),field("surface_pressure"),field("visibility")?.div(1000),
@@ -72,7 +72,7 @@ fun parseWeather(raw:JSONObject):Weather {
     val days=List(d.a("time").length()){i->
         Day(LocalDate.parse(d.a("time").getString(i)),d.a("temperature_2m_max").getDouble(i),
             d.a("temperature_2m_min").getDouble(i),d.a("weather_code").optInt(i,-1),
-            d.a("precipitation_probability_max").optInt(i,-1),d.a("sunrise").optString(i),
+            d.optJSONArray("precipitation_probability_max")?.optInt(i,-1)?.takeIf{it in 0..100} ?: -1,d.a("sunrise").optString(i),
             d.a("sunset").optString(i),d.a("uv_index_max").optDouble(i),d.a("wind_gusts_10m_max").optDouble(i))
     }
     val validHours=hours.filter{it.temp.isFinite() && it.wind.isFinite()}
@@ -154,7 +154,7 @@ fun dailyDue(now:LocalDateTime,hour:Int,last:String?) =
     now.hour>=hour && now.toLocalDate().toString()!=last
 
 fun outlook(hours:List<Hour>,fahrenheit:Boolean,miles:Boolean):String {
-    val next=hours.take(4)
+    val next=hours.takeWhile { it.time < hours.first().time.plusHours(4) }.take(4)
     if(next.isEmpty())return "Hourly outlook unavailable"
     val end=next.last()
     val clock=DateTimeFormatter.ofPattern("h a",Locale.US)
@@ -163,7 +163,7 @@ fun outlook(hours:List<Hour>,fahrenheit:Boolean,miles:Boolean):String {
     val rain=when{
         peak==null -> "Precipitation data unavailable"
         peak.rain>=50 -> "${peak.rain}% precipitation at ${peak.time.format(clock)}"
-        next.any{it.rain<0} -> "Partial precipitation forecast"
+        next.size<4 || next.any{it.rain<0} -> "Partial precipitation forecast"
         else -> "Peak precipitation chance ${peak.rain}%"
     }
     val breeze=if(wind.wind>=30)" · Wind up to ${speed(wind.wind,miles)}" else ""

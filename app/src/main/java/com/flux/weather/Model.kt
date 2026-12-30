@@ -105,9 +105,13 @@ class Model(app:Application):AndroidViewModel(app) {
         if(place.key==p.key)return
         if(sample){previews[p.key]=example().copy(temp=16.0,code=0);return}
         val old=previews[p.key]?:withContext(Dispatchers.IO){store.cached(p)}
-        if(old!=null)previews[p.key]=old
-        if(System.currentTimeMillis()-(old?.stamp?:0)>600000){
-            try{previews[p.key]=withContext(Dispatchers.IO){store.refresh(p)}}
+        fun updatePreview(reading:Weather){
+            if(cities.any{it.key==p.key} && reading.stamp >= (previews[p.key]?.stamp ?: 0L))
+                previews[p.key]=reading
+        }
+        if(old!=null)updatePreview(old)
+        if(!busy && System.currentTimeMillis()-(old?.stamp?:0) !in 0L..600000L){
+            try{updatePreview(withContext(Dispatchers.IO){store.refresh(p)})}
             catch(e:CancellationException){throw e}
             catch(_:Exception){}
         }
@@ -196,7 +200,7 @@ class Model(app:Application):AndroidViewModel(app) {
         busy=false
         val target=place
         if(BuildConfig.DEBUG && sample){data=example();return}
-        data=store.cached(target)
+        data=listOfNotNull(store.cached(target),previews[target.key]).maxByOrNull{it.stamp}
         if(!force && System.currentTimeMillis()-(data?.stamp?:0) in 0L..600000L)return
         job=viewModelScope.launch {
             busy=true
