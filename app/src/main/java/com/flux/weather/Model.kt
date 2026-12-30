@@ -103,7 +103,13 @@ class Model(app:Application):AndroidViewModel(app) {
     fun preview(p:Place)=if(place.key==p.key)data else previews[p.key]
     suspend fun loadPreview(p:Place){
         if(place.key==p.key)return
-        if(sample){previews[p.key]=example().copy(temp=16.0,code=0);return}
+        if(sample){
+            val demo=example()
+            previews[p.key]=demo.copy(temp=16.0,code=0,hours=demo.hours.map {
+                it.copy(temp=it.temp-6,wind=it.wind+5,rain=it.rain/3,code=0)
+            })
+            return
+        }
         val old=previews[p.key]?:withContext(Dispatchers.IO){store.cached(p)}
         fun updatePreview(reading:Weather){
             if(cities.any{it.key==p.key} && reading.stamp >= (previews[p.key]?.stamp ?: 0L))

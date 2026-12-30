@@ -293,7 +293,8 @@ fun ends(i:Int,n:Int):RoundedCornerShape {
                     }){Text("Enable")}},
                     dismissButton={TextButton({close()}){Text("Not now")}})
             }
-            if(m.sheet.isNotEmpty()) ModalBottomSheet(onDismissRequest={m.sheet=""}){
+            if(m.sheet.isNotEmpty()) ModalBottomSheet(onDismissRequest={m.sheet=""},
+                sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=m.sheet=="compare")){
                 if(m.sheet=="compare") CityComparison(m)
                 else if(m.sheet=="places") Places(m) else {
                     Column(Modifier.padding(horizontal=22.dp,vertical=15.dp)){

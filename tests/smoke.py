@@ -35,6 +35,7 @@ try:
     assert any(n.get("text")=="Erbil" for n in dump().iter())
     tap("Rain")
     assert any(n.get("text")=="Peak precipitation chance" for n in dump().iter())
+    assert any(n.get("text")=="Refresh all" for n in dump().iter())
     (out/"compare.png").write_bytes(adb("exec-out","screencap","-p"))
     tap("Wind")
     assert any(n.get("text")=="Strongest wind" for n in dump().iter())
