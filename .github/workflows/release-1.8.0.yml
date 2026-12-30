@@ -1,0 +1,45 @@
+name: Publish Flux Weather 1.8.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.8.0.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52841576948
+          name: FluxWeather-signed
+          github-token: ${{ github.token }}
+      - name: Verify signed build and publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo 'eff86bf2220607dd28fedd1f95aed7a7bf90bbc75c25066d6c9df59be5da9e57  FluxWeather.apk' | sha256sum -c -
+          mv FluxWeather.apk FluxWeather-1.8.0.apk
+          sha256sum FluxWeather-1.8.0.apk > SHA256SUMS
+          cat > notes.md <<'NOTES'
+          Download **FluxWeather-1.8.0.apk** under Assets for Android 8.0 and newer.
+
+          ### Compare cities
+
+          Tap **⇄** in the top bar to rank saved cities by high temperature, precipitation chance or wind speed. Swipe the sheet up for all controls. See the peak hour in each city's local time, refresh all readings together, then tap a city to open it.
+
+          - Each comparison covers six hourly slots from the displayed reading. Incomplete forecasts are labeled.
+          - Missing precipitation probabilities no longer prevent otherwise valid forecasts from loading.
+          - The short outlook respects gaps in hourly data.
+          - Switching cities keeps the newer of the stored reading and the city preview.
+
+          [Build, unit tests and Android 15 checks](https://github.com/jackson177/FluxWeather/actions/runs/52841576948)
+          NOTES
+          gh release create v1.8.0 FluxWeather-1.8.0.apk SHA256SUMS \
+            --target 44961aa5a90782ed7bced6d7846a84f0396fae27 --title 'Flux Weather 1.8.0' --notes-file notes.md
+          gh release download v1.8.0 --pattern '*.apk' --dir verify
+          (cd verify && sha256sum -c ../SHA256SUMS)
