@@ -2,7 +2,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths-ignore: [README.md, 'docs/**', '.github/workflows/verify-weather-180.yml', '.github/workflows/release-1.8.0.yml']
+    paths-ignore: [README.md, 'docs/**', '.github/workflows/release-1.8.0.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -36,7 +36,7 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -memory 3072 -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
           script: python3 tests/smoke.py
       - uses: actions/upload-artifact@v4

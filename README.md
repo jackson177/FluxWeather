@@ -15,7 +15,7 @@
 
 ## What's new in 1.8.0
 
-Tap the **⇄** button in the top bar to compare your saved cities. Pick **High**, **Rain** or **Wind** to see the highest temperature, peak precipitation chance or strongest sustained wind for each city. Tap a city to open its forecast, or use **Refresh all** to update the readings together.
+Tap the **⇄** button in the top bar to compare your saved cities. Swipe the sheet up to see the full list and refresh controls. Pick **High**, **Rain** or **Wind** to see the highest temperature, peak precipitation chance or strongest sustained wind for each city. Tap a city to open its forecast, or use **Refresh all** to update the readings together.
 
 The six-hour window starts at the hour of each reading. Times are local to each city. Check the timestamps when comparing cached forecasts. A missing hour or unavailable measurement gives an incomplete result for that metric instead of an artificially low peak.
 
